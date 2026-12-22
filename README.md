@@ -9,22 +9,27 @@ Built with **Godot 4.8 stable** (standard version, not .NET).
 
 Import `project.godot` in Godot, plug in a controller and press F5.
 
-| Move | DualSense | Keyboard |
-| --- | --- | --- |
-| Crossfader (stays where you leave it) | Left stick left / right | A / D |
-| Deck A bass on/off | L1 | Q |
-| Deck B bass on/off | R1 | E |
-| Filter sweep on deck A (release to open) | Right stick up | W |
-| Play / restart | Cross | Space |
-| Hear the target mix | Triangle | T |
+| Control | What it does | Deck A | Deck B | Keyboard A | Keyboard B |
+| --- | --- | --- | --- | --- | --- |
+| Wheel | Moves the needle; it stays where you leave it | Left stick | Right stick | A / D | J / L |
+| Button | Hits the bumps | L1 | R1 | Q | U |
+| Fader | Deck volume, matched to the line beside the lane | L2 | R2 | S / W | K / I |
+| Width knob | Bass | D-pad down / up | Cross / Triangle | Z / X | N / M |
+| Color knob | Filter sweep | D-pad left / right | Square / Circle | C / V | , / . |
 
-Keep the white dot on the coloured line. Shaded areas are the scored moves.
+Options or Space plays. Create or T plays the target mix by itself.
+Hold L2 from the start: deck A opens at full volume.
+
+A needle that is off the tile muffles its deck. Tap a knob for a small step, hold
+it for a big turn.
 
 ## Layout
 
-- `levels/`: mix scripts. `lanes` are automation points as `[beat, value]`; `moves` are the scored windows.
+- `levels/`: mix scripts. `lanes` are automation points as `[beat, value]`; `bumps` are beats.
+- `tools/build_level.py`: cuts the audio and derives wheel paths and bumps from the music.
 - `src/input/`: `DjInput` is the device-independent control state. A new controller is a new subclass.
-- `src/mix/`: mix script and scoring.
+- `src/mix/`: the mix script.
+- `src/game/`: rules and scoring (`game_session.gd`), drawing (`highway_view.gd`) and `main.gd`, which connects them.
 - `src/audio/`: the live two-deck mixer.
 - `audio/`: tracks, with licences in `LICENSES.md`.
 

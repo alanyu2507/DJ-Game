@@ -3,7 +3,12 @@ extends RefCounted
 ## A level: the automation of a DJ mix. The same curves draw the notes, define
 ## the target sound and score the player.
 
-const LANES: Array[String] = ["crossfader", "bass_a", "bass_b", "filter"]
+const LANES: Array[String] = [
+	"wheel_a", "slider_a", "bass_a", "filter_a",
+	"wheel_b", "slider_b", "bass_b", "filter_b",
+]
+## A deck quieter than this has no tile to follow.
+const ACTIVE_LEVEL := 0.05
 
 var title := ""
 var bpm := 120.0
@@ -12,8 +17,8 @@ var track_a := ""
 var track_b := ""
 ## lane -> Array of [beat, value], sorted by beat, linear between points.
 var lanes := {}
-## Array of {lane, start, end, label}. Only these windows are scored.
-var moves: Array = []
+## deck -> Array of beats where the button is hit.
+var bumps := {}
 
 
 static func load_file(path: String) -> MixScript:
@@ -32,7 +37,7 @@ static func from_dict(data: Dictionary) -> MixScript:
 	script.track_a = data.get("track_a", "")
 	script.track_b = data.get("track_b", "")
 	script.lanes = data["lanes"]
-	script.moves = data["moves"]
+	script.bumps = data["bumps"]
 	return script
 
 
@@ -46,6 +51,10 @@ func value_at(lane: String, beat: float) -> float:
 			var to: Array = points[i]
 			return lerpf(from[1], to[1], (beat - from[0]) / (to[0] - from[0]))
 	return points[-1][1]
+
+
+func is_active(deck: String, beat: float) -> bool:
+	return value_at("slider_" + deck, beat) > ACTIVE_LEVEL
 
 
 func seconds_to_beats(seconds: float) -> float:
