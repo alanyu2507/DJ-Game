@@ -1,8 +1,8 @@
 class_name DeckMixer
 extends Node
 ## Two decks on one clock, mixed live. Every control changes the real audio:
-## the fader is volume, the width knob is bass, the color knob is a filter sweep,
-## and a needle that is off the tile muffles its deck.
+## the slider is volume, the tempo knob pulls a deck off the beat, and a needle
+## that is off the tile muffles its deck. Bass and filter follow the mix script.
 
 const OPEN_LOW_HZ := 20.0
 const OPEN_HIGH_HZ := 18000.0
@@ -15,6 +15,14 @@ const MUFFLE_TO := 0.4
 ## Per-second approach rate, to avoid zipper noise.
 const SMOOTHING := 25.0
 
+## Pitch correction per second of sync error, and the error left alone.
+const SYNC_GAIN := 2.0
+const SYNC_DEADBAND := 0.002
+const MAX_BEND := 0.08
+
+## Silent player at constant speed. The level runs on this, so a drifting deck
+## cannot bend the timeline.
+var _clock := AudioStreamPlayer.new()
 var _decks := {}
 var _hit := AudioStreamPlayer.new()
 
@@ -26,6 +34,8 @@ func _ready() -> void:
 	_hit.volume_db = -8.0
 	_hit.max_polyphony = 4
 	add_child(_hit)
+	_clock.volume_linear = 0.0
+	add_child(_clock)
 	for id in DjInput.DECKS:
 		var bus_name := "Deck" + id.to_upper()
 		var bus := AudioServer.get_bus_index(bus_name)
@@ -53,14 +63,17 @@ func _ready() -> void:
 func load_tracks(path_a: String, path_b: String) -> void:
 	_decks["a"]["player"].stream = load(path_a)
 	_decks["b"]["player"].stream = load(path_b)
+	_clock.stream = load(path_a)
 
 
 func play() -> void:
+	_clock.play()
 	for id in _decks:
 		_decks[id]["player"].play()
 
 
 func stop() -> void:
+	_clock.stop()
 	for id in _decks:
 		_decks[id]["player"].stop()
 
@@ -70,12 +83,12 @@ func play_hit() -> void:
 
 
 func is_playing() -> bool:
-	return _decks["a"]["player"].playing
+	return _clock.playing
 
 
 ## Position of what is coming out of the speakers now.
 func heard_seconds() -> float:
-	return maxf(0.0, _decks["a"]["player"].get_playback_position() + AudioServer.get_time_since_last_mix()
+	return maxf(0.0, _clock.get_playback_position() + AudioServer.get_time_since_last_mix()
 			- AudioServer.get_output_latency())
 
 
@@ -86,9 +99,28 @@ func apply(session: GameSession, delta: float) -> void:
 		var deck: DjInput.Deck = session.input.decks[id]
 		var nodes: Dictionary = _decks[id]
 		nodes["player"].volume_linear = lerpf(nodes["player"].volume_linear, slider_gain(deck.slider), blend)
-		_glide(nodes["bass"], bass_cutoff(deck.bass), blend)
-		_glide(nodes["sweep"], sweep_cutoff(deck.filter), blend)
+		_glide(nodes["bass"], bass_cutoff(session.script_data.value_at("bass_" + id, session.beat)), blend)
+		_glide(nodes["sweep"], sweep_cutoff(session.script_data.value_at("filter_" + id, session.beat)), blend)
+		_sync(nodes["player"], session.drift[id])
 		_glide(nodes["muffle"], muffle_cutoff(session.wheel_error[id]), blend)
+
+
+## Bends the deck's speed until it sits `drift` seconds off the clock.
+func _sync(player: AudioStreamPlayer, drift: float) -> void:
+	if not player.playing:
+		player.pitch_scale = 1.0
+		return
+	player.pitch_scale = bend(drift - deck_offset(player))
+
+
+func deck_offset(player: AudioStreamPlayer) -> float:
+	return player.get_playback_position() - _clock.get_playback_position()
+
+
+static func bend(sync_error: float) -> float:
+	if absf(sync_error) < SYNC_DEADBAND:
+		return 1.0
+	return 1.0 + clampf(sync_error * SYNC_GAIN, -MAX_BEND, MAX_BEND)
 
 
 func _glide(effect: AudioEffectFilter, target_hz: float, blend: float) -> void:

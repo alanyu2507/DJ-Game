@@ -9,14 +9,16 @@ const LANE_WIDTH := 400.0
 const LANE_X := {"a": 170.0, "b": 710.0}
 const MIN_TILE := 30.0
 const MAX_TILE := 110.0
-## Tile color with the color knob at 0 and at 1.
-const COLORS := {"a": [Color("4cf3ff"), Color("ffe14c")], "b": [Color("ff4f9a"), Color("9dff4c")]}
+## Tile color with the slider at 0 and at 1.
+const COLORS := {"a": [Color("2b3fc3"), Color("4cf3ff")], "b": [Color("6a2be2"), Color("ff5f8a")]}
 const CONTROLS := {
-	"a": "L stick: needle    L1: bumps    L2: fader\nD-pad up/down: width    left/right: color",
-	"b": "R stick: needle    R1: bumps    R2: fader\nTriangle/Cross: width    Square/Circle: color",
+	"a": "L stick: needle    L1: bumps\nL2: width and color    D-pad left/right: tempo",
+	"b": "R stick: needle    R1: bumps\nR2: width and color    Square/Circle: tempo",
 }
-const FADER_X := {"a": 70.0, "b": 1130.0}
-const FADER_WIDTH := 80.0
+const DIAL_X := {"a": 85.0, "b": 1195.0}
+## Drift is drawn larger than life so it is easy to read.
+const DRIFT_PIXELS := 420.0
+const WARNING := Color("ff5a3c")
 const MUTED := Color("9aa3b5")
 
 var session: GameSession
@@ -47,29 +49,43 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color("090b14"))
 	for deck in DjInput.DECKS:
-		_draw_lane(deck)
+		draw_rect(Rect2(LANE_X[deck], TOP_Y, LANE_WIDTH, 640 - TOP_Y), Color("121627"))
+	if session != null:
+		_draw_beat_lines()
+		for deck in DjInput.DECKS:
+			_draw_lane(deck)
 	_text(Vector2(0, 42), headline, 22, Color.WHITE, 1280)
 	_text(Vector2(0, 706), footer, 15, MUTED, 1280)
 
 
+## One line per beat across both decks: straight in sync, broken when one drifts.
+func _draw_beat_lines() -> void:
+	var drift_a: float = session.drift["a"] * DRIFT_PIXELS
+	var drift_b: float = session.drift["b"] * DRIFT_PIXELS
+	var apart := clampf(absf(drift_a - drift_b) / 20.0, 0.0, 1.0)
+	var a_right: float = LANE_X["a"] + LANE_WIDTH
+	var b_left: float = LANE_X["b"]
+	for b in range(ceili(_first_beat()), floori(_last_beat()) + 1):
+		var y := _beat_y(b)
+		var color := Color.WHITE.lerp(WARNING, apart)
+		color.a = (0.5 if b % 4 == 0 else 0.18) + 0.3 * apart
+		# A deck that runs ahead has its beats arrive early, so its lines sit lower.
+		draw_line(Vector2(LANE_X["a"], y + drift_a), Vector2(a_right, y + drift_a), color, 2)
+		draw_line(Vector2(a_right, y + drift_a), Vector2(b_left, y + drift_b), color, 2)
+		draw_line(Vector2(b_left, y + drift_b), Vector2(b_left + LANE_WIDTH, y + drift_b), color, 2)
+
+
 func _draw_lane(deck: String) -> void:
-	var left: float = LANE_X[deck]
-	draw_rect(Rect2(left, TOP_Y, LANE_WIDTH, 640 - TOP_Y), Color("121627"))
-	if session == null:
-		return
 	var script_data := session.script_data
-	var beat := session.beat
-	var last := beat + (HIT_Y - TOP_Y) / PIXELS_PER_BEAT
-	var first := maxf(0.0, beat - (640 - HIT_Y) / PIXELS_PER_BEAT)
-	for b in range(ceili(first), floori(last) + 1):
-		var strength := 0.3 if b % 16 == 0 else (0.14 if b % 4 == 0 else 0.05)
-		draw_line(Vector2(left, _beat_y(b)), Vector2(left + LANE_WIDTH, _beat_y(b)), Color(1, 1, 1, strength), 1)
+	var first := _first_beat()
+	var last := _last_beat()
 	_draw_tile(deck, first, last)
 	for bump in script_data.bumps[deck]:
 		if bump >= first and bump <= last:
 			_draw_bump(deck, bump)
 	_draw_needle(deck)
-	_draw_fader(deck, first, last)
+	_draw_tempo_marks(deck, first, last)
+	_draw_dial(deck)
 
 
 ## The continuous tile, as one quad per slice.
@@ -83,14 +99,14 @@ func _draw_tile(deck: String, first: float, last: float) -> void:
 		from += step
 		if b - a < 0.001 or not script_data.is_active(deck, a):
 			continue
-		var half_a := _half(script_data.value_at("bass_" + deck, a))
-		var half_b := _half(script_data.value_at("bass_" + deck, b))
+		var half_a := _half(script_data.value_at("slider_" + deck, a))
+		var half_b := _half(script_data.value_at("slider_" + deck, b))
 		var xa := _lane_x(deck, script_data.value_at("wheel_" + deck, a))
 		var xb := _lane_x(deck, script_data.value_at("wheel_" + deck, b))
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(xa - half_a, _beat_y(a)), Vector2(xa + half_a, _beat_y(a)),
 			Vector2(xb + half_b, _beat_y(b)), Vector2(xb - half_b, _beat_y(b)),
-		]), Color(_color(deck, script_data.value_at("filter_" + deck, a)), 0.75))
+		]), Color(_color(deck, script_data.value_at("slider_" + deck, a)), 0.75))
 
 
 func _draw_bump(deck: String, bump: float) -> void:
@@ -98,7 +114,7 @@ func _draw_bump(deck: String, bump: float) -> void:
 	var result: String = session.bump_results[deck].get(bump, "")
 	if result == "hit":
 		return
-	var half := _half(script_data.value_at("bass_" + deck, bump)) + 12
+	var half := _half(script_data.value_at("slider_" + deck, bump)) + 12
 	var centre := Vector2(_lane_x(deck, script_data.value_at("wheel_" + deck, bump)), _beat_y(bump))
 	draw_rect(Rect2(centre - Vector2(half, 7), Vector2(half * 2, 14)), Color(1, 1, 1, 0.25 if result == "miss" else 1.0))
 
@@ -107,9 +123,9 @@ func _draw_needle(deck: String) -> void:
 	var left: float = LANE_X[deck]
 	var state: DjInput.Deck = session.input.decks[deck]
 	var x := _lane_x(deck, state.wheel)
-	var half := _half(state.bass)
+	var half := _half(state.slider)
 	draw_line(Vector2(left, HIT_Y), Vector2(left + LANE_WIDTH, HIT_Y), Color(1, 1, 1, 0.35), 1)
-	draw_rect(Rect2(x - half, HIT_Y - 9, half * 2, 18), Color(_color(deck, state.filter), 0.9))
+	draw_rect(Rect2(x - half, HIT_Y - 9, half * 2, 18), Color(_color(deck, state.slider), 0.9))
 	draw_rect(Rect2(x - half, HIT_Y - 9, half * 2, 18), Color.WHITE, false, 2)
 	draw_colored_polygon(PackedVector2Array([Vector2(x, HIT_Y - 4), Vector2(x - 11, HIT_Y + 24), Vector2(x + 11, HIT_Y + 24)]), Color.WHITE)
 	var lines: PackedStringArray = CONTROLS[deck].split("
@@ -120,21 +136,45 @@ func _draw_needle(deck: String) -> void:
 		_text(Vector2(left, HIT_Y - 40), _flash_text[deck], 22, Color(1, 1, 1, _flash[deck]), LANE_WIDTH)
 
 
-## The fader's target level scrolls beside the lane; the handle is the player's.
-func _draw_fader(deck: String, first: float, last: float) -> void:
-	var left: float = FADER_X[deck]
-	draw_rect(Rect2(left, TOP_Y, FADER_WIDTH, 640 - TOP_Y), Color("121627"))
-	var line := PackedVector2Array()
-	var b := first
-	while b <= last:
-		line.append(Vector2(left + session.script_data.value_at("slider_" + deck, b) * FADER_WIDTH, _beat_y(b)))
-		b += 0.25
-	if line.size() > 1:
-		draw_polyline(line, COLORS[deck][0], 4, true)
-	var x: float = left + session.input.decks[deck].slider * FADER_WIDTH
-	draw_rect(Rect2(left, HIT_Y - 3, x - left, 6), Color(1, 1, 1, 0.35))
-	draw_rect(Rect2(x - 5, HIT_Y - 13, 10, 26), Color.WHITE)
-	_text(Vector2(left - 20, 660), "FADER " + deck.to_upper(), 14, MUTED, FADER_WIDTH + 40)
+## Arrows on the lane where the tempo knob has to turn, pointing the way to turn it.
+func _draw_tempo_marks(deck: String, first: float, last: float) -> void:
+	var points: Array = session.script_data.lanes["tempo_" + deck]
+	for i in range(1, points.size()):
+		var from: Array = points[i - 1]
+		var to: Array = points[i]
+		if from[1] == to[1] or to[0] < first or from[0] > last:
+			continue
+		var top := maxf(_beat_y(to[0]), TOP_Y)
+		var bottom := minf(_beat_y(from[0]), 640.0)
+		var left: float = LANE_X[deck]
+		draw_rect(Rect2(left, top, LANE_WIDTH, bottom - top), Color(WARNING, 0.22))
+		var way := signf(to[1] - from[1])
+		var y := (top + bottom) / 2.0
+		for n in 3:
+			for x: float in [left + 24 + n * 16, left + LANE_WIDTH - 56 + n * 16]:
+				draw_polyline(PackedVector2Array([Vector2(x - 6 * way, y - 12), Vector2(x + 6 * way, y), Vector2(x - 6 * way, y + 12)]), WARNING, 4)
+
+
+func _draw_dial(deck: String) -> void:
+	var centre := Vector2(DIAL_X[deck], 360.0)
+	var target := _dial(session.script_data.value_at("tempo_" + deck, session.beat))
+	var hand := _dial(session.input.decks[deck].tempo)
+	draw_arc(centre, 48, _dial(0.0), _dial(1.0), 48, Color(1, 1, 1, 0.2), 10, true)
+	draw_arc(centre, 48, target - 0.24, target + 0.24, 12, WARNING, 12, true)
+	draw_line(centre, centre + Vector2.from_angle(hand) * 44, Color.WHITE, 4, true)
+	_text(centre + Vector2(-70, 80), "TEMPO " + deck.to_upper(), 14, MUTED, 140)
+
+
+func _dial(value: float) -> float:
+	return deg_to_rad(135.0 + 270.0 * value)
+
+
+func _first_beat() -> float:
+	return maxf(0.0, session.beat - (640 - HIT_Y) / PIXELS_PER_BEAT)
+
+
+func _last_beat() -> float:
+	return session.beat + (HIT_Y - TOP_Y) / PIXELS_PER_BEAT
 
 
 func _text(at: Vector2, text: String, size: int, color: Color, width: float) -> void:

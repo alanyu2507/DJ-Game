@@ -3,7 +3,7 @@ extends Node2D
 
 const LEVEL := "res://levels/transition_test.json"
 
-const PART_NAMES := {"wheel": "needle", "slider": "fader", "bumps": "bumps", "knobs": "knobs"}
+const PART_NAMES := {"wheel": "needle", "slider": "slider", "bumps": "bumps", "tempo": "tempo"}
 
 enum State { READY, PLAYING, DONE }
 
