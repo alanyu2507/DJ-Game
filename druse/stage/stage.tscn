@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://stage/stage.gd" id="1"]
+[ext_resource type="Script" path="res://stage/dial.gd" id="2"]
+[ext_resource type="Shader" path="res://stage/backdrop.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://stage/textures/studio.exr" id="5"]
+[ext_resource type="Shader" path="res://stage/glass.gdshader" id="4"]
+[ext_resource type="Texture2D" path="res://stage/textures/glass_shape.exr" id="6"]
+[ext_resource type="Texture2D" path="res://stage/textures/print.png" id="7"]
+
+[sub_resource type="PanoramaSkyMaterial" id="studio"]
+panorama = ExtResource("5")
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("studio")
+radiance_size = 4
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+background_energy_multiplier = 0.72
+ambient_light_source = 3
+ambient_light_sky_contribution = 1.0
+reflected_light_source = 2
+tonemap_mode = 0
+ssao_enabled = true
+ssao_radius = 0.25
+ssao_intensity = 2.5
+glow_enabled = true
+glow_intensity = 0.35
+glow_bloom = 0.03
+glow_hdr_threshold = 1.15
+
+[sub_resource type="ShaderMaterial" id="paper"]
+render_priority = -10
+shader = ExtResource("3")
+
+[sub_resource type="ShaderMaterial" id="glass"]
+shader = ExtResource("4")
+shader_parameter/shape = ExtResource("6")
+shader_parameter/ink = ExtResource("7")
+shader_parameter/studio = ExtResource("5")
+
+[sub_resource type="QuadMesh" id="sheet"]
+size = Vector2(40, 40)
+
+[sub_resource type="QuadMesh" id="pane"]
+size = Vector2(2.12, 2.12)
+
+[node name="Stage" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Camera" type="Camera3D" parent="."]
+fov = 22.0
+near = 0.5
+far = 40.0
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Key" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.91355, 0.34493, -0.21554, 0.00000, 0.52992, 0.84805, 0.40674, -0.77473, 0.48411, 0, 0, 0)
+light_color = Color(1, 0.985, 0.99, 1)
+light_energy = 1.45
+light_angular_distance = 4.0
+shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 16.0
+
+[node name="Kicker" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.37461, 0.19277, -0.90692, 0.00000, 0.97815, 0.20791, 0.92718, 0.07789, -0.36642, 0, 0, 0)
+light_color = Color(0.86, 0.9, 1, 1)
+light_energy = 0.6
+
+[node name="Backdrop" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8)
+cast_shadow = 0
+mesh = SubResource("sheet")
+material_override = SubResource("paper")
+
+[node name="Dial" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("pane")
+material_override = SubResource("glass")
+script = ExtResource("2")

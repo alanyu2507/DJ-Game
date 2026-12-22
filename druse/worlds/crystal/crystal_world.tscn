@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/crystal/crystal_world.gd" id="1"]
+[ext_resource type="Shader" path="res://worlds/crystal/crystal.gdshader" id="2"]
+[ext_resource type="Texture2D" path="res://worlds/crystal/textures/silk.png" id="3"]
+[ext_resource type="Texture3D" path="res://worlds/crystal/textures/veil.png" id="4"]
+
+[sub_resource type="ShaderMaterial" id="crystal"]
+shader = ExtResource("2")
+shader_parameter/silk = ExtResource("3")
+shader_parameter/veil = ExtResource("4")
+
+[sub_resource type="StandardMaterial3D" id="thread"]
+shading_mode = 0
+albedo_color = Color(0.74, 0.9, 0.42, 1)
+
+[node name="CrystalWorld" type="Node3D"]
+script = ExtResource("1")
+material = SubResource("crystal")
+thread_material = SubResource("thread")
