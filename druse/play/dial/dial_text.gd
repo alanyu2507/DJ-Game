@@ -162,7 +162,8 @@ func _draw_menu() -> void:
 
 
 func _draw_levels() -> void:
-	_write(SERIF, levels[level], _at(0, 0.0), 0.11)
+	var full := SERIF.get_string_size(levels[level], HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x / 100.0
+	_write(SERIF, levels[level], _at(0, 0.0), minf(0.11, 0.34 / full))
 	if levels.size() < 2:
 		return
 	_write(SANS, "Level %d of %d" % [level + 1, levels.size()], _at(0, 0.30), 0.05)
