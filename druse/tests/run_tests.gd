@@ -1,0 +1,151 @@
+extends SceneTree
+## Run: godot --headless --path druse -s tests/run_tests.gd
+
+const LEVEL := "res://play/levels/dimensions_aestate.json"
+const FRAME := 1.0 / 60.0
+
+var _checks := 0
+var _failures := 0
+
+
+func _init() -> void:
+	for pace in 3:
+		var chart := Chart.load_file(LEVEL, pace)
+		_test_chart(chart, DialText.PACES[pace])
+		_test_scores(chart, DialText.PACES[pace])
+	_test_paces()
+	_test_rules()
+	_test_shapes()
+	_test_judging()
+	_test_controls()
+	_test_mixer()
+	print("%d checks, %d failures" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		printerr("FAIL: ", what)
+
+
+func _test_chart(chart: Chart, pace: String) -> void:
+	var problems := ChartRules.problems(chart)
+	_check(problems.is_empty(), "%s follows the rules:\n  %s" % [pace, "\n  ".join(problems)])
+	for deck in 2:
+		_check(chart.lines(deck, 0.0, chart.length).size() > 60, "%s: deck %d has falling lines" % [pace, deck])
+		var clean := true
+		for beat in chart.lines(deck, 0.0, chart.length):
+			clean = clean and chart.target(deck, "slider", beat) > Chart.CLOSED
+		_check(clean, "%s: lines fall only on an open deck %d" % [pace, deck])
+		for stem in Chart.STEMS:
+			_check(ResourceLoader.exists(chart.decks[deck].stems[stem]), "stem exists: %s" % chart.decks[deck].stems[stem])
+			var stream: AudioStream = load(chart.decks[deck].stems[stem])
+			_check(stream.get_length() >= chart.to_seconds(chart.length + Chart.OUTRO), "stem is long enough: %s %d" % [stem, deck])
+	_check(absf(chart.to_beats(chart.to_seconds(33.5)) - 33.5) < 1e-6, "beats and seconds agree")
+
+
+func _play(chart: Chart, controls: Controls) -> Session:
+	var session := Session.new(chart, controls)
+	while session.beat < chart.length:
+		session.update(session.beat + FRAME * chart.bpm / 60.0, FRAME)
+	return session
+
+
+func _test_scores(chart: Chart, pace: String) -> void:
+	var perfect := _play(chart, AutoControls.new(chart))
+	_check(perfect.purity() > 0.999, "%s: playing the chart as written is 100%% pure (got %.3f)" % [pace, perfect.purity()])
+	var late := _play(chart, LateControls.new(chart))
+	_check(late.purity() > 0.7 and late.purity() < 0.98, "%s: playing a quarter second late is good, not perfect (got %.2f)" % [pace, late.purity()])
+	var idle := _play(chart, Controls.new())
+	_check(idle.purity() < 0.45, "%s: touching nothing scores under 45%% (got %.2f)" % [pace, idle.purity()])
+	_check(idle.strikes.values().all(func(s: int) -> bool: return s == Session.Line.MISSED), "%s: touching nothing hits no strikes" % pace)
+
+
+func _test_paces() -> void:
+	var counts := []
+	for pace in 3:
+		var chart := Chart.load_file(LEVEL, pace)
+		counts.append(chart.moves.size() + chart.strikes.size())
+	_check(counts[0] < counts[1] and counts[1] < counts[2], "each pace asks for more: %s" % [counts])
+
+
+func _sample(moves: Array, strikes := []) -> Chart:
+	var start := {wheel = 0.25, slider = 0.5, knob = 1}
+	return Chart.from_dict({bpm = 120, bars = 8, decks = [{start = start}, {start = start.duplicate()}],
+		moves = moves, strikes = strikes}, 1)
+
+
+func _move(deck: int, control: String, to: float, bar := 4.0) -> Dictionary:
+	return {pace = 0, bar = bar, takes = 1.0, deck = deck, control = control, to = to, cue = ""}
+
+
+func _test_rules() -> void:
+	var both := [_move(0, "wheel", 0.75), _move(1, "wheel", 0.75)]
+	_check(ChartRules.problems(_sample(both)).is_empty(), "two moves at once are allowed")
+	_check(ChartRules.problems(_sample(both, [{pace = 0, beat = 12, deck = 0}])).is_empty(), "a strike may start a move")
+	_check(not ChartRules.problems(_sample(both, [{pace = 0, beat = 14, deck = 0}])).is_empty(), "two moves and a strike break the rule")
+	_check(not ChartRules.problems(_sample(both + [_move(1, "slider", 1.0)])).is_empty(), "three moves break the rule")
+	_check(not ChartRules.problems(_sample([_move(0, "wheel", 0.75), _move(0, "knob", 2)])).is_empty(), "wheel and knob of one deck break the rule")
+
+
+func _test_shapes() -> void:
+	var chart := _sample([_move(0, "slider", 1.0)])
+	_check(chart.opening(0, 0.0) == Vector2(0.0, 0.5), "a port opens evenly around its middle")
+	_check(chart.in_gap(0, 14.0) and not chart.in_gap(0, 16.0), "a move leaves a gap that ends on its beat")
+	_check(is_equal_approx(chart.target(0, "slider", 14.0), 0.75), "a move is halfway at its middle")
+	_check(PlayDial.on_rim(0, 0.5, 1.0).is_equal_approx(Vector2(-1, 0)) and PlayDial.on_rim(1, 0.5, 1.0).is_equal_approx(Vector2(1, 0)), "decks mirror each other")
+
+
+func _test_judging() -> void:
+	for case in [[0.0, true], [0.4, true], [-0.4, true], [0.5, false], [-0.5, false]]:
+		var chart := _sample([], [{pace = 0, beat = 8, deck = 1}])
+		var controls := Controls.new()
+		var session := Session.new(chart, controls)
+		session.update(7.0, FRAME)
+		controls.decks[1].struck = true
+		session.update(8.0 + case[0], FRAME)
+		controls.decks[1].struck = false
+		session.update(9.0, FRAME)
+		_check((session.strikes[chart.strikes[0]] == Session.Line.CAUGHT) == case[1], "a press %.1f beats off is a hit: %s" % case)
+	var chart := _sample([])
+	chart.hits[0] = {"drums": {4.0: true, 6.0: true}}
+	var controls := Controls.new()
+	var session := Session.new(chart, controls)
+	session.update(5.0, FRAME)
+	controls.decks[0].knob = 2
+	session.update(7.0, FRAME)
+	_check(session.lines[0] == {4.0: Session.Line.CAUGHT, 6.0: Session.Line.MISSED}, "a line needs the matching knob")
+	controls.decks[0].wheel = 0.75
+	_check(is_zero_approx(session.overlap(0)), "a port on the wrong stems does not match")
+	_check(session.stem_open(0, 2) == 1.0 and session.stem_open(0, 0) == 0.0, "the port decides which stems are heard")
+
+
+func _test_controls() -> void:
+	_check(PlayerControls.rim_position(0, Vector2(0.2, 0.1)) == -1.0, "a resting stick leaves the wheel alone")
+	_check(is_equal_approx(PlayerControls.rim_position(0, Vector2(-1, 0)), 0.5), "left stick left is the middle of the left rim")
+	_check(is_equal_approx(PlayerControls.rim_position(1, Vector2(1, 0)), 0.5), "right stick right is the middle of the right rim")
+	_check(PlayerControls.rim_position(0, Vector2(0, 1)) == 0.0 and PlayerControls.rim_position(0, Vector2(-0.1, -1)) == 1.0, "down is bass, up is air")
+	_check(PlayerControls.rim_position(0, Vector2(1, 0)) == -1.0, "a stick pointing across the dial is ignored")
+	var controls := PlayerControls.new()
+	var press := InputEventJoypadButton.new()
+	press.pressed = true
+	press.button_index = JOY_BUTTON_DPAD_RIGHT
+	controls.note(press)
+	press.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	controls.note(press)
+	controls.poll(0.0, FRAME)
+	_check(controls.decks[0].knob == 2 and controls.decks[1].struck and not controls.decks[0].struck, "buttons reach the right deck")
+	controls.poll(0.0, FRAME)
+	_check(controls.decks[0].knob == 2 and not controls.decks[1].struck, "a press counts once")
+
+
+func _test_mixer() -> void:
+	_check(StemMixer.stem_gain(0.0) == 0.0 and StemMixer.stem_gain(1.0) == 1.0, "a stem goes from silent to full")
+
+
+## Follows the chart a quarter of a second late, like a person reacting.
+class LateControls extends AutoControls:
+	func poll(beat: float, delta: float) -> void:
+		super.poll(beat - 0.5, delta)

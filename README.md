@@ -5,6 +5,9 @@ the target sound and scores you, and your moves change the live audio.
 
 Built with **Godot 4.8 stable** (standard version, not .NET).
 
+The game itself is now in [`druse/`](druse/README.md), its own Godot project. The
+transition test below came first.
+
 ## Play the transition test
 
 Import `project.godot` in Godot, plug in a controller and press F5.
