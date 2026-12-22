@@ -129,18 +129,22 @@ def silk():
     """Tiling skin detail: RG = normal, B = fibre brightness, A = fine crumple."""
     n = 1024
     yy, xx = np.mgrid[0:n, 0:n].astype(float)
-    bend = tiling_noise((n, n), 60, 1) * 26 + tiling_noise((n, n), 22, 2) * 7
+    bend = tiling_noise((n, n), 90, 1) * 30 + tiling_noise((n, n), 34, 2) * 4
     fibres = np.zeros((n, n))
-    for i, (across, along, gain) in enumerate([(1.0, 70, 1.0), (2.2, 110, 1.0), (5, 160, 0.8)]):
+    for i, (across, along, gain) in enumerate([(0.7, 60, 1.0), (1.3, 90, 1.0), (3, 130, 0.7), (9, 170, 0.6)]):
         fibres += gain * tiling_noise((n, n), (across, along), 10 + i)
     fibres = ndimage.map_coordinates(fibres, [yy + bend, xx + bend * 0.6], order=1, mode="grid-wrap")
+    fibres /= fibres.std()
+    # fibres lie in bundles: bright combed locks with calm mineral between them
+    lock = np.clip(0.55 + 0.45 * tiling_noise((n, n), (16, 70), 20), 0.12, 1.6)
+    fibres = fibres * ndimage.map_coordinates(lock, [yy + bend, xx + bend * 0.6], order=1, mode="grid-wrap")
     fibres /= fibres.std()
     crumple = np.zeros((n, n))
     for i, s in enumerate((28, 13, 6, 3)):
         crumple += s**0.8 * (1 - np.abs(tiling_noise((n, n), s, 30 + i)))
     crumple = (crumple - crumple.mean()) / crumple.std()
     scratches = np.maximum(tiling_noise((n, n), (0.8, 40), 50) - 2.3, 0)
-    height = fibres * 0.9 + crumple * 1.1 - scratches * 3
+    height = fibres * 1.0 + crumple * 0.9 - scratches * 3
     gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * 0.35
     gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * 0.35
     length = np.sqrt(gx**2 + gy**2 + 1)

@@ -61,7 +61,7 @@ environment = SubResource("env")
 [node name="Key" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.91355, 0.34493, -0.21554, 0.00000, 0.52992, 0.84805, 0.40674, -0.77473, 0.48411, 0, 0, 0)
 light_color = Color(1, 0.985, 0.99, 1)
-light_energy = 1.45
+light_energy = 1.25
 light_angular_distance = 4.0
 shadow_enabled = true
 directional_shadow_mode = 0

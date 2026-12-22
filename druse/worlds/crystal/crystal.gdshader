@@ -4,10 +4,11 @@ render_mode specular_schlick_ggx;
 
 uniform sampler2D silk : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler3D veil : hint_default_black, filter_linear_mipmap, repeat_enable;
-uniform vec3 deep : source_color = vec3(0.17, 0.15, 0.44);
-uniform vec3 body : source_color = vec3(0.63, 0.59, 0.83);
-uniform vec3 frost : source_color = vec3(0.87, 0.865, 0.93);
+uniform vec3 deep : source_color = vec3(0.17, 0.153, 0.43);
+uniform vec3 body : source_color = vec3(0.61, 0.585, 0.76);
+uniform vec3 frost : source_color = vec3(0.79, 0.785, 0.86);
 uniform vec3 dirt : source_color = vec3(0.17, 0.17, 0.22);
+uniform float inner_light = 0.30;
 uniform float skin_scale = 0.9;
 uniform float skin_depth = 0.9;
 
@@ -18,6 +19,7 @@ instance uniform float glow = 0.0; // light from inside, for reacting to music
 varying vec3 local_pos;
 varying vec3 local_normal;
 varying vec3 local_eye;
+varying vec3 silk_normal; // full detail, for highlights only
 
 void vertex() {
 	local_pos = VERTEX;
@@ -61,8 +63,10 @@ void fragment() {
 	vec4 micro = skin(local_pos * skin_scale * 6.3 + 0.71, n, w, lobe * 6.28 - 0.4, dust);
 	vec3 tilt = broad.xyz + fine.xyz * 0.6 + micro.xyz * 0.45;
 	float fibre = broad.w * 0.42 + fine.w * 0.36 + micro.w * 0.22;
-	vec3 bumped = normalize(n + tilt * skin_depth * mix(0.28, 1.15, foil));
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(bumped, 0.0)).xyz);
+	vec3 bumped = normalize(n + tilt * skin_depth * mix(0.28, 0.85, foil));
+	silk_normal = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(bumped, 0.0)).xyz);
+	// Light that has soaked into the crystal no longer sees the fine relief.
+	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(mix(n, bumped, 0.35)), 0.0)).xyz);
 
 	// Look into the crystal along the bent ray.
 	vec3 ray = normalize(local_pos - local_eye);
@@ -96,30 +100,39 @@ void fragment() {
 	color = mix(color, frost, strand * (0.25 + 0.45 * foil) * smoothstep(0.3, 0.8, ao));
 
 	float speck = smoothstep(0.66, 0.80, crumple) * smoothstep(0.35, 0.8, thick) * (1.0 - rime);
-	float grime = clamp(crease * (0.25 + fine_crumple * 0.8) + smoothstep(0.70, 0.30, ao) * 0.75 + speck * 0.5, 0.0, 1.0);
+	float grime = clamp(smoothstep(0.12, 0.9, crease * (0.35 + 0.75 * fine_crumple + 0.45 * fibre)) + smoothstep(0.70, 0.30, ao) * 0.75 + speck * 0.5, 0.0, 1.0);
 	color = mix(color, dirt * mix(0.35, 1.0, fibre), grime * 0.85);
 	color *= tint;
 
 	ALBEDO = color;
 	AO = mix(0.25, 1.0, ao);
 	AO_LIGHT_AFFECT = 0.45;
-	ROUGHNESS = clamp(mix(0.25, 0.46, rime) - 0.16 * foil + (0.5 - fibre) * 0.35 + grime * 0.3, 0.12, 1.0);
+	ROUGHNESS = clamp(mix(0.33, 0.52, rime) - 0.16 * foil + (0.5 - fibre) * 0.35 + grime * 0.3, 0.12, 1.0);
 	SPECULAR = mix(0.40 + 0.35 * foil * up, 0.1, grime);
 	BACKLIGHT = body * tint * (1.0 - thick) * 0.6;
-	EMISSION = body * tint * (glow * (0.3 + cloud) + 0.10 * cloud + 0.16 * (1.0 - thick) * (1.0 - thick)) * (1.0 - grime);
+	// Studio light entering from above and leaving towards the eye: strongest where the
+	// crystal is thin, near its edges, and where clouds inside catch it.
+	float thin = 1.0 - thick;
+	float entering = 0.35 + 0.65 * up;
+	float inner = (0.10 + 0.55 * cloud + 0.35 * edge + 0.55 * thin * thin + 0.5 * cracks) * entering;
+	vec3 bleed = mix(vec3(0.20, 0.15, 0.54), vec3(0.62, 0.53, 0.86), clamp(cloud + thin * 0.5, 0.0, 1.0));
+	EMISSION = bleed * tint * inner * inner_light * (1.0 - grime) * (1.0 - 0.7 * rime);
+	// Lit from inside: the core burns brightest and fractures carry the light outwards.
+	vec3 ember = mix(vec3(0.42, 0.20, 1.0), vec3(1.0, 0.80, 1.0), clamp(cloud * 0.7 + cracks, 0.0, 1.0));
+	EMISSION += ember * tint * glow * 0.75 * (0.12 + 0.7 * cloud + 1.1 * cracks + 0.5 * facing * facing * thick) * (1.0 - 0.6 * grime);
 }
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	// Light bleeds round the terminator, bluer the further it travels.
-	vec3 wrap = vec3(0.30, 0.26, 0.48);
+	vec3 wrap = vec3(0.42, 0.36, 0.68);
 	vec3 soft = clamp((vec3(nl) + wrap) / (1.0 + wrap), 0.0, 1.0);
 	vec3 through = BACKLIGHT * clamp(-nl * 0.6 + 0.3, 0.0, 1.0);
 	DIFFUSE_LIGHT += (soft * soft * mix(1.0, ATTENUATION, 0.85) + through) * LIGHT_COLOR / PI;
 
 	vec3 h = normalize(LIGHT + VIEW);
 	float a = ROUGHNESS * ROUGHNESS;
-	float nh = clamp(dot(NORMAL, h), 0.0, 1.0);
+	float nh = clamp(dot(silk_normal, h), 0.0, 1.0);
 	float d = nh * nh * (a * a - 1.0) + 1.0;
 	float spec = a * a / (PI * d * d) * 0.04 / max(4.0 * mix(0.4, 1.0, clamp(nl, 0.0, 1.0)), 0.1);
 	SPECULAR_LIGHT += spec * clamp(nl, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT * 2.0;

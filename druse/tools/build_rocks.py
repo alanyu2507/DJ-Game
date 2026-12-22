@@ -75,7 +75,7 @@ def lobes_at(p, centers, radii, normals, offsets):
     for i in range(len(radii)):
         qx, qy, qz = p[0] - centers[i, 0], p[1] - centers[i, 1], p[2] - centers[i, 2]
         r = radii[i]
-        k = 0.036 * r
+        k = 0.050 * r
         big = 4.5 * r  # faces are pieces of large spheres, so they bulge
         top = -1e9
         acc = 0.0
@@ -110,10 +110,12 @@ def surface(p, shape, seed, axes, detail):
     d1, d2, which = lobes_at(q, centers, radii, normals, offsets)
     if abs(d1) > 0.12:
         return d1, 0.0, 0.0, which
-    crease = np.exp(-(d2 - d1) / 0.011)
+    crease = np.exp(-(d2 - d1) / 0.013)
+    worn = min(max(0.5 + 1.3 * fbm(x * 5, y * 5, z * 5, seed + 21, 2), 0.05), 1.0)  # seams open and close
     # lobes grow into each other; only a fine seam is left between them
     blend = max(0.09 - (d2 - d1), 0.0) / 0.09
-    d = d1 - blend * blend * 0.0225 + crease * 0.017
+    d = d1 - blend * blend * 0.0225 + crease * worn * 0.018
+    crease = np.exp(-(d2 - d1) / 0.045) * worn
     # broad dents
     d += 0.045 * fbm(x * 2.6, y * 2.6, z * 2.6, seed + 7, 4)
     # crumpled skin: sharp ridges, only in patches
@@ -125,14 +127,14 @@ def surface(p, shape, seed, axes, detail):
     for o in range(3 + detail):
         ridge += amp * (1.0 - abs(noise(fx, fy, fz, seed + 60 + o)) * 2.0)
         fx, fy, fz, amp = fx * 2.1, fy * 2.1, fz * 2.1, amp * 0.52
-    d -= (0.0006 + 0.0085 * foil) * ridge
+    d -= (0.0006 + 0.0055 * foil) * ridge
     # silk: noise pulled long along the lobe's own axis, bent by the warp
     a = axes[which]
     along = q[0] * a[0] + q[1] * a[1] + q[2] * a[2]
     sx = (q[0] - a[0] * along * 0.93) * 24 + wx * 7
     sy = (q[1] - a[1] * along * 0.93) * 24 + wy * 7
     sz = (q[2] - a[2] * along * 0.93) * 24 + wz * 7
-    d -= 0.0040 * fbm(sx, sy, sz, seed + 80, 2 + detail)
+    d -= 0.0012 * fbm(sx, sy, sz, seed + 80, 2 + detail)
     return d, crease, foil, which
 
 
