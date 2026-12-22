@@ -29,6 +29,11 @@ var _match := Vector2.ONE
 @onready var _beam_light := beams.material_override as ShaderMaterial
 
 
+func paint(palette: Palette) -> void:
+	palette.paint_dial(_glass)
+	palette.paint_beams(_beam_light)
+
+
 func spark(deck: int) -> void:
 	_sparks[deck] = 1.0
 

@@ -7,6 +7,9 @@ extends Node3D
 
 var _eye := Vector3.ZERO
 
+@onready var _surroundings: WorldEnvironment = $WorldEnvironment
+@onready var _studio := _surroundings.environment
+
 
 ## Fits the dial to a wide (game) or tall (poster) picture.
 func frame(tall: bool) -> void:
@@ -15,6 +18,13 @@ func frame(tall: bool) -> void:
 	_eye = Vector3(0.0, -0.18 if tall else 0.0, distance)
 	camera.position = _eye
 	camera.rotation = Vector3.ZERO
+
+
+## Swaps the studio's light, sky and backdrop for a world's own, or brings them back (null).
+func surround(environment: Environment) -> void:
+	_surroundings.environment = environment if environment else _studio
+	for part: Node3D in [$Backdrop, $Key, $Kicker]:
+		part.visible = environment == null
 
 
 func pose(time: float) -> void:

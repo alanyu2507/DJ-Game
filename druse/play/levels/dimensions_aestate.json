@@ -1,6 +1,10 @@
 {
   "title": "dimensions into aestate",
+  "name": "Crystal",
+  "world": "res://worlds/crystal/crystal_ring.tscn",
+  "order": 1,
   "bpm": 125,
+  "drops": [32, 160],
   "bars": 64,
   "lead_in": 8,
   "decks": [

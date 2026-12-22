@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/crystal/crystal_ring.gd" id="1"]
+[ext_resource type="PackedScene" path="res://worlds/crystal/crystal_world.tscn" id="2"]
+
+[node name="CrystalRing" type="Node3D"]
+script = ExtResource("1")
+world = ExtResource("2")

@@ -19,6 +19,21 @@ uniform vec3 milk : source_color = vec3(0.86, 0.855, 0.885);
 uniform vec3 ink_color : source_color = vec3(0.08, 0.07, 0.11);
 uniform vec3 orange : source_color = vec3(0.94, 0.44, 0.10);
 uniform vec3 lime : source_color = vec3(0.79, 0.93, 0.20);
+// The rest of a world's colors, all set from its Palette
+uniform vec3 strike_ink : source_color;
+uniform vec3 milk_amount;
+uniform vec3 edge_light : source_color;
+uniform vec3 block_inner : source_color;
+uniform vec3 block_middle : source_color;
+uniform vec3 block_outer : source_color;
+uniform vec3 block_ink : source_color;
+uniform vec3 lane_color : source_color;
+uniform float lane_amount;
+uniform vec3 port_off : source_color;
+uniform vec3 port_on : source_color;
+uniform vec3 port_beat : source_color;
+uniform vec4 stem_hues[4] : source_color;
+uniform vec4 plate_glows[4] : source_color; // alpha is strength
 
 // The game, filled in by play_dial.gd every frame.
 const int MAX_BLOCKS = 16;
@@ -133,8 +148,8 @@ float wedge(float r, float angle, float side, vec4 b, out float edge_side) {
 }
 
 vec3 light_color(float r) {
-	vec3 warm = mix(vec3(0.95, 0.42, 0.12), vec3(0.98, 0.50, 0.68), smoothstep(0.28, 0.60, r));
-	return mix(warm, vec3(1.04, 1.02, 1.05), smoothstep(0.52, 0.84, r));
+	vec3 warm = mix(block_inner, block_middle, smoothstep(0.28, 0.60, r));
+	return mix(warm, block_outer, smoothstep(0.52, 0.84, r));
 }
 
 vec3 draw_wing(vec3 color, vec2 p, float pixel) {
@@ -146,9 +161,8 @@ vec3 draw_wing(vec3 color, vec2 p, float pixel) {
 
 	// Each stem you hear lights its part of the glass.
 	for (int i = 0; i < 4; i++) {
-		vec3 hue = i == 0 ? vec3(0.93, 0.40, 0.10) : (i == 1 ? vec3(0.90, 0.36, 0.52) : (i == 2 ? vec3(0.62, 0.50, 0.95) : vec3(0.48, 0.86, 0.84)));
 		float e = energy[deck * 4 + i];
-		color = mix(color, hue, 0.62 * e * blob(p, on_rim(side, (float(i) + 0.5) * 0.25, 0.78), 0.17 + 0.05 * e));
+		color = mix(color, stem_hues[i].rgb, 0.62 * e * blob(p, on_rim(side, (float(i) + 0.5) * 0.25, 0.78), 0.17 + 0.05 * e));
 	}
 
 	// Blocks of the coming mix
@@ -169,20 +183,20 @@ vec3 draw_wing(vec3 color, vec2 p, float pixel) {
 		float off = abs(when - nearest) * (OUTER - INNER) / beats_shown;
 		bool bar = mod(nearest, 4.0) < 0.5;
 		float fade = clamp((beat + beats_shown - nearest) * 0.5, 0.0, 1.0);
-		lit = mix(lit, ink_color, fill(off - (bar ? 0.0065 : 0.0026), pixel) * fade * (bar ? 0.95 : 0.75));
+		lit = mix(lit, block_ink, fill(off - (bar ? 0.0065 : 0.0026), pixel) * fade * (bar ? 0.95 : 0.75));
 		color = mix(color, lit, inside);
 		float line = fill(abs(sides) - 0.0050, pixel) * step(b.z - 0.008, r) * step(r, b.w + 0.008);
 		float reach = fill(sides, pixel);
 		line = max(line, fill(abs(r - b.z) - 0.0085, pixel) * reach * block_caps[i].x);
 		line = max(line, fill(abs(r - b.w) - 0.0085, pixel) * reach * block_caps[i].y);
-		color = mix(color, ink_color, line);
+		color = mix(color, block_ink, line);
 	}
 
 	// Strikes: lime bars exactly as wide as the block they sit on
 	for (int i = 0; i < strike_count; i++) {
 		float sides;
 		float d = wedge(r, angle, side, vec4(strikes[i].xy, strikes[i].z - 0.027, strikes[i].z + 0.027), sides);
-		color = mix(color, ink_color, fill(d, pixel) * strikes[i].w);
+		color = mix(color, strike_ink, fill(d, pixel) * strikes[i].w);
 		color = mix(color, lime, fill(d + 0.010, pixel) * strikes[i].w);
 	}
 
@@ -199,7 +213,7 @@ vec3 draw_wing(vec3 color, vec2 p, float pixel) {
 		float shaft = max(abs(q.y) - 0.0085, max(-q.x, q.x - far + head));
 		float tip = max(far - head - q.x, abs(q.y) - (far - q.x) * 0.55);
 		float d = min(shaft, tip);
-		color = mix(color, vec3(1.0), fill(d - 0.007, pixel) * arrow_alpha[i] * 0.75);
+		color = mix(color, lane_color, fill(d - 0.007, pixel) * arrow_alpha[i] * 0.75);
 		color = mix(color, orange, fill(d, pixel) * arrow_alpha[i]);
 	}
 
@@ -213,8 +227,8 @@ vec3 draw_wing(vec3 color, vec2 p, float pixel) {
 	color = mix(color, ink_color, fill(track, pixel) * 0.28);
 	if (port.y - port.x > 0.004) {
 		float d = wedge(r, angle, side, vec4(port.x + code, port.y + code, 0.862, 0.938), sides);
-		vec3 glass = mix(vec3(0.80, 0.79, 0.84), vec3(1.10, 1.08, 1.10), hit);
-		glass = mix(glass, vec3(1.15, 0.62, 0.30), hit * kick * 0.65);
+		vec3 glass = mix(port_off, port_on, hit);
+		glass = mix(glass, port_beat, hit * kick * 0.65);
 		glass = mix(glass, lime * 1.25, spark);
 		color = mix(color, ink_color, fill(d, pixel));
 		color = mix(color, glass, fill(d + 0.010, pixel));
@@ -233,7 +247,7 @@ vec3 draw_lane(vec3 color, vec2 p, float pixel) {
 	color = mix(color, ink_color, fill(abs(p.x) - 0.0014, pixel) * 0.35);
 	// The lane is as wide as the catcher, so a wrong line sticks out or falls short.
 	float lane = box(p, vec2(x, 0.05), vec2(width, 0.68));
-	color = mix(color, vec3(1.02), fill(lane, pixel) * 0.62);
+	color = mix(color, lane_color, fill(lane, pixel) * lane_amount);
 	color = mix(color, ink_color, fill(abs(abs(p.x - x) - width * 0.5) - 0.0012, pixel) * step(LAND, p.y) * 0.45);
 	for (int i = 0; i < falling_count; i++) {
 		vec4 f = falling[i];
@@ -246,7 +260,7 @@ vec3 draw_lane(vec3 color, vec2 p, float pixel) {
 	}
 	float bowl = box(p, vec2(x, LAND - 0.045), vec2(width + 0.018, 0.058));
 	color = mix(color, ink_color, fill(bowl, pixel));
-	color = mix(color, mix(vec3(1.05), orange * 1.15, clamp(hot, 0.0, 1.0)), fill(bowl + 0.009, pixel));
+	color = mix(color, mix(lane_color * 1.03, orange * 1.15, clamp(hot, 0.0, 1.0)), fill(bowl + 0.009, pixel));
 	float posts = box(vec2(abs(p.x - x), p.y), vec2(width * 0.5 + 0.0055, LAND + 0.004), vec2(0.007, 0.062));
 	color = mix(color, ink_color, fill(posts, pixel));
 	for (int i = 0; i < 3; i++) {
@@ -288,23 +302,23 @@ void fragment() {
 		color += min(textureLod(screen, SCREEN_UV + (o + shift) * to_screen, lod).rgb, vec3(1.6)) * weight;
 		total += weight;
 	}
-	color = mix(color / total, milk, pane == 0 ? 0.34 : (pane == 1 ? 0.66 : 0.30));
+	color = mix(color / total, milk, milk_amount[pane]);
 	color += (hash(floor(FRAGCOORD.xy)) - 0.5) * 0.012;
 	if (pane == 2) {
 		float up = step(0.0, p.y);
 		float t = clock * 0.3;
-		color = mix(color, vec3(0.93, 0.52, 0.30), 0.42 * blob(p, vec2(0.34 + 0.04 * sin(t), 0.90), 0.17) * up);
-		color = mix(color, vec3(0.86, 0.45, 0.66), 0.36 * blob(p, vec2(-0.36, 0.72 + 0.03 * cos(t)), 0.20) * up);
-		color = mix(color, vec3(0.62, 0.86, 0.86), 0.36 * blob(p, vec2(-0.30 + 0.04 * cos(t), -0.62), 0.18) * (1.0 - up));
-		color = mix(color, vec3(0.93, 0.70, 0.88), 0.42 * blob(p, vec2(0.34, -0.72), 0.20) * (1.0 - up));
+		color = mix(color, plate_glows[0].rgb, plate_glows[0].a * blob(p, vec2(0.34 + 0.04 * sin(t), 0.90), 0.17) * up);
+		color = mix(color, plate_glows[1].rgb, plate_glows[1].a * blob(p, vec2(-0.36, 0.72 + 0.03 * cos(t)), 0.20) * up);
+		color = mix(color, plate_glows[2].rgb, plate_glows[2].a * blob(p, vec2(-0.30 + 0.04 * cos(t), -0.62), 0.18) * (1.0 - up));
+		color = mix(color, plate_glows[3].rgb, plate_glows[3].a * blob(p, vec2(0.34, -0.72), 0.20) * (1.0 - up));
 	}
 
 	// Print on the back face, with its shadow a little further in
 	vec2 parallax = look.xy / -look.z;
 	vec2 uv = (p + shift * 0.25 - parallax * 0.012) * vec2(1.0, -1.0) / SPAN * 0.5 + 0.5;
-	vec4 print_ = texture(ink, uv, -0.5);
+	float print_ = texture(ink, uv, -0.5).a;
 	color *= 1.0 - 0.10 * textureLod(ink, uv + vec2(0.002, -0.005), 4.5).a;
-	color = mix(color, print_.rgb, print_.a);
+	color = mix(color, ink_color, print_);
 
 	vec3 played = pane == 0 ? draw_wing(color, p, pixel) : (pane == 1 ? draw_lane(color, p, pixel) : color);
 	color = mix(color, played, play_alpha);
@@ -320,7 +334,7 @@ void fragment() {
 	float core = smoothstep(0.15, 0.6, k) * smoothstep(1.0, 0.7, k);
 	color *= 1.0 - 0.20 * core * (1.0 - lit);
 	lit *= lit;
-	color += vec3(0.95, 0.96, 1.0) * (rim * (0.12 + 0.75 * lit) + inner * lit * 0.5 + core * lit * 0.20);
+	color += edge_light * (rim * (0.12 + 0.75 * lit) + inner * lit * 0.5 + core * lit * 0.20);
 
 	ALBEDO = color;
 	ALPHA = cover;

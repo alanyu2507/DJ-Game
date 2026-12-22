@@ -1,8 +1,7 @@
 class_name CrystalRing
-extends Node3D
+extends World
 ## The crystal world laid out for play: one crystal per stem around the rim, lit by what
-## you hear of that stem, and a few plain ones for depth. Meshes and material belong to
-## worlds/crystal.
+## you hear of that stem, and a few plain ones for depth. In the studio's light.
 
 const ROCKS := "res://worlds/crystal/rocks/%s.glb"
 ## Per stem, bass to air: distance from the dial's middle, size, depth behind it, mesh, turn.
@@ -78,8 +77,9 @@ func _add(eye: Vector3, spot: Vector3, size: float, mesh_name: String, turn: Vec
 	_meshes.append(meshes)
 
 
-## energy: what is heard of each stem, left bass to air, then right.
-func pose(time: float, energy: PackedFloat32Array) -> void:
+func pose(live: Live, _delta: float) -> void:
+	var time := live.clock
+	var energy := live.energy
 	for i in _rocks.size():
 		var phase := i * 2.4
 		var rest := _rest[i]

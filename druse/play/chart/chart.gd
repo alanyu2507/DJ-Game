@@ -43,6 +43,8 @@ var lead_in := 0.0
 var decks: Array = []
 var moves: Array[Move] = []
 var strikes: Array[Strike] = []
+## Beats on which the full beat comes in.
+var drops: Array[float] = []
 ## Measured from the songs by tools/build_level.py, per deck and stem name:
 ## beats on which the stem strikes something (as dictionary keys), and its loudness in
 ## 0..99, `level_rate` samples per beat from the lead-in on.
@@ -69,6 +71,8 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 	chart.length = data.bars * BEATS_PER_BAR
 	chart.lead_in = data.get("lead_in", 0.0)
 	chart.decks = data.decks
+	chart.drops.assign(data.get("drops", []))
+	chart.drops.sort()
 	chart.levels = music.get("levels", [])
 	chart.level_rate = int(music.get("level_rate", 4))
 	for deck in music.get("hits", []).size():

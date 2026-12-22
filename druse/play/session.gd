@@ -3,6 +3,7 @@ extends RefCounted
 ## Rules and scoring for one play-through. Knows nothing about sound or drawing.
 
 signal struck(deck: int, hit: bool)
+signal lined(deck: int, caught: bool)
 
 const STRIKE_WINDOW := 0.42
 const STRIKE_CLEAN := 0.2
@@ -77,6 +78,7 @@ func _judge_lines(deck: int, before: float) -> void:
 	for at in chart.lines(deck, before - LATE, beat - LATE):
 		var good := controls.decks[deck].knob == chart.knob_at(deck, at)
 		lines[deck][at] = Line.CAUGHT if good else Line.MISSED
+		lined.emit(deck, good)
 		if scored[deck]:
 			_mark(1.0 if good else 0.0)
 

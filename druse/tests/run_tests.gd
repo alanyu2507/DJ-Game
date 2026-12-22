@@ -1,7 +1,6 @@
 extends SceneTree
 ## Run: godot --headless --path druse -s tests/run_tests.gd
 
-const LEVEL := "res://play/levels/dimensions_aestate.json"
 const FRAME := 1.0 / 60.0
 
 var _checks := 0
@@ -9,11 +8,15 @@ var _failures := 0
 
 
 func _init() -> void:
-	for pace in 3:
-		var chart := Chart.load_file(LEVEL, pace)
-		_test_chart(chart, DialText.PACES[pace])
-		_test_scores(chart, DialText.PACES[pace])
+	for level in LevelList.all():
+		_test_world(level)
+		for pace in 3:
+			var chart := Chart.load_file(level.path, pace)
+			var title := "%s, %s" % [level.id, DialText.PACES[pace]]
+			_test_chart(chart, title)
+			_test_scores(chart, title)
 	_test_paces()
+	_test_live()
 	_test_rules()
 	_test_shapes()
 	_test_judging()
@@ -46,6 +49,30 @@ func _test_chart(chart: Chart, pace: String) -> void:
 	_check(absf(chart.to_beats(chart.to_seconds(33.5)) - 33.5) < 1e-6, "beats and seconds agree")
 
 
+func _test_world(level: LevelList.Entry) -> void:
+	var world := (load(level.world) as PackedScene).instantiate()
+	_check(world is World, "%s: its world extends World" % level.id)
+	_check(not level.name.is_empty() and level.name.length() <= 9, "%s: a name of at most 9 letters fits the menu" % level.id)
+	_check(world.find_children("*", "WorldEnvironment", true, false).is_empty(), "%s: the world sets `environment` instead of adding a node" % level.id)
+	world.free()
+
+
+func _test_live() -> void:
+	var chart := _sample([])
+	chart.drops = [8.0]
+	chart.hits[0] = {"drums": {4.0: true}}
+	var live := Live.new()
+	var session := Session.new(chart, AutoControls.new(chart))
+	live.begin(session)
+	session.update(5.0, FRAME)
+	live.follow(FRAME)
+	_check(is_equal_approx(live.since_hit(0, 1), 1.0) and live.since_hit(1, 1) == INF, "worlds can ask when a stem last hit")
+	_check(live.drop == 0.0 and live.to_drop == 3.0 and live.build > 0.8, "worlds feel a drop coming")
+	session.update(8.0, FRAME)
+	live.follow(FRAME)
+	_check(live.drop == 1.0 and live.build == 0.0 and live.since_drop == 0.0, "worlds feel a drop land")
+
+
 func _play(chart: Chart, controls: Controls) -> Session:
 	var session := Session.new(chart, controls)
 	while session.beat < chart.length:
@@ -65,10 +92,12 @@ func _test_scores(chart: Chart, pace: String) -> void:
 
 func _test_paces() -> void:
 	var counts := []
-	for pace in 3:
-		var chart := Chart.load_file(LEVEL, pace)
-		counts.append(chart.moves.size() + chart.strikes.size())
-	_check(counts[0] < counts[1] and counts[1] < counts[2], "each pace asks for more: %s" % [counts])
+	for level in LevelList.all():
+		counts.clear()
+		for pace in 3:
+			var chart := Chart.load_file(level.path, pace)
+			counts.append(chart.moves.size() + chart.strikes.size())
+		_check(counts[0] < counts[1] and counts[1] < counts[2], "%s: each pace asks for more: %s" % [level.id, counts])
 
 
 func _sample(moves: Array, strikes := []) -> Chart:

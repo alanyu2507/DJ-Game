@@ -1,62 +1,80 @@
 extends Node3D
-## Druse, one playable level: connects the chart, controls, rules, sound and scene.
+## Druse: connects a level's chart and world with the controls, rules, sound and dial.
+## Levels are the files in play/levels/ (see README.md, "Making a level").
 ##
 ## Tab shows the frame-rate readout. 1 to 4 fix how large the scene is drawn, 0 is automatic.
-## For stills:  godot --path druse -- --shot=out.png --beat=40 [--size=1920x1080] [--menu] [--pace=1]
-## For video:   godot --path druse --write-movie out.avi --fixed-fps 30 -- --watch --beat=24 --until=72
+## For stills:  godot --path druse -- --shot=out.png --beat=40 [--size=1920x1080] [--menu] [--pace=1] [--level=NAME]
+## For video:   godot --path druse --write-movie out.avi --fixed-fps 30 -- --watch --beat=24 --until=72 [--level=NAME]
 
-const LEVEL := "res://play/levels/dimensions_aestate.json"
-## Seconds the picture takes to follow a stem getting louder / quieter.
-const GLOW_RISE := 0.015
-const GLOW_FALL := 0.16
-## What the knob leaves of each stem, for the light only (the sound is really filtered).
-const HEARD := [[1.0, 0.6, 0.35, 0.1], [1.0, 1.0, 1.0, 1.0], [0.1, 0.5, 0.8, 1.0]]
+const DETAILS: Array[String] = ["low", "medium", "high"]
 
 @onready var _stage: Stage = $Stage
 @onready var _dial: PlayDial = $PlayDial
-@onready var _ring: CrystalRing = $CrystalRing
 @onready var _mixer: StemMixer = $StemMixer
 @onready var _text: DialText = $Overlay/DialText
 @onready var _readout: Label = $Overlay/Readout
 @onready var _sharpness: Sharpness = $Sharpness
 
+var _levels := LevelList.all()
+var _level := 0
+var _world: World
+var _live := Live.new()
+var _detail := 2
 var _chart: Chart
 var _session: Session
 var _player: PlayerControls
-var _energy := PackedFloat32Array()
-var _clock := 0.0
 var _until := INF
 
 
 func _ready() -> void:
-	_energy.resize(8)
 	_stage.dial.hide()
 	_text.camera = _stage.camera
-	_session = null
-	_load_chart()
+	_text.energy = _live.energy
+	for level in _levels:
+		_text.levels.append(level.name)
 	get_viewport().size_changed.connect(_fit)
-	_fit()
-	_show_menu()
+	_stage.frame(false)
+	_open_level(0)
 	_run_arguments()
 
 
+## Puts a level's world around the dial and goes to the menu.
+func _open_level(index: int) -> void:
+	_level = wrapi(index, 0, _levels.size())
+	if _world:
+		_world.free()
+	_world = (load(_levels[_level].world) as PackedScene).instantiate()
+	_world.detail = _detail
+	add_child(_world)
+	_stage.surround(_world.environment)
+	var palette := _world.palette if _world.palette else Palette.new()
+	_dial.paint(palette)
+	_text.colors = palette
+	_text.level = _level
+	_readout.add_theme_color_override("font_color", palette.outside_text)
+	_load_chart()
+	_fit()
+	_show_menu()
+
+
 func _load_chart() -> void:
-	_chart = Chart.load_file(LEVEL, _text.pace)
+	_chart = Chart.load_file(_levels[_level].path, _text.pace)
 	_text.chart = _chart
-	_mixer.load_chart(_chart)
 
 
 func _fit() -> void:
 	_stage.frame(false)
-	_ring.arrange(_stage.camera)
+	_world.arrange(_stage.camera)
 	_readout.add_theme_font_size_override("font_size", int(maxf(get_viewport().get_visible_rect().size.y / 60.0, 14.0)))
 
 
 func start(watch: bool, from_beat := -INF) -> void:
 	_load_chart()
+	_mixer.load_chart(_chart)
 	_player = null if watch else PlayerControls.new()
 	_session = Session.new(_chart, AutoControls.new(_chart) if watch else _player, _text.both_decks or watch)
 	_session.struck.connect(_on_struck)
+	_session.lined.connect(_on_lined)
 	_text.session = _session
 	_text.watching = watch
 	_text.paused = false
@@ -64,6 +82,7 @@ func start(watch: bool, from_beat := -INF) -> void:
 	_dial.show_game(true)
 	if from_beat > -_chart.lead_in:
 		_session.update(from_beat, 0.0)
+	_live.begin(_session)
 	_mixer.play(_chart.to_seconds(_session.beat))
 
 
@@ -73,7 +92,7 @@ func _show_menu() -> void:
 	_text.paused = false
 	_session = null
 	_player = null
-	_energy.fill(0.0)
+	_live.rest(_chart)
 	_dial.show_game(false)
 
 
@@ -89,24 +108,38 @@ func _finish() -> void:
 
 func _set_paused(paused: bool) -> void:
 	_text.paused = paused
+	_live.paused = paused
 	_mixer.set_paused(paused)
 
 
 func _on_struck(deck: int, hit: bool) -> void:
 	_mixer.strike(deck, hit)
+	_world.on_strike(deck, hit)
 	if not hit:
+		_live.miss_flash[deck] = 1.0
 		return
+	_live.strike_flash[deck] = 1.0
 	_dial.spark(deck)
 	var pads := Input.get_connected_joypads()
 	if _player and not pads.is_empty():
 		Input.start_joy_vibration(pads[0], 0.0, 0.5, 0.07)
 
 
+func _on_lined(deck: int, caught: bool) -> void:
+	_world.on_line(deck, caught)
+	if caught:
+		_live.line_flash[deck] = 1.0
+	else:
+		_live.miss_flash[deck] = 1.0
+
+
 func _process(delta: float) -> void:
-	_clock += delta
+	_live.clock += delta
 	_text.has_pad = not Input.get_connected_joypads().is_empty()
 	if _session and not _text.paused:
 		_advance(delta)
+	elif not _session:
+		_live.idle(delta)
 	_draw_scene(delta)
 	if _readout.visible:
 		_update_readout()
@@ -121,27 +154,15 @@ func _advance(delta: float) -> void:
 		return
 	_session.update(beat, delta)
 	_mixer.apply(_session, delta)
-	_follow_music(delta)
-
-
-## Each crystal's light: how loud its stem is in the song, times how much of it you let through.
-func _follow_music(delta: float) -> void:
-	for deck in 2:
-		var heard: Array = HEARD[_session.controls.decks[deck].knob]
-		for stem in 4:
-			var want: float = _chart.level(deck, stem, _session.beat) * _session.stem_open(deck, stem) * heard[stem]
-			var i := deck * 4 + stem
-			var time := GLOW_RISE if want > _energy[i] else GLOW_FALL
-			_energy[i] = lerpf(_energy[i], want, 1.0 - exp(-delta / time))
+	_live.follow(delta)
 
 
 func _draw_scene(delta: float) -> void:
-	_stage.pose(_clock)
-	_ring.pose(_clock, _energy)
-	_dial.rest(_clock)
+	_stage.pose(_live.clock)
+	_world.pose(_live, delta)
+	_dial.rest(_live.clock)
 	if _session:
-		_dial.show_session(_session, _energy, delta)
-	_text.energy = _energy
+		_dial.show_session(_session, _live.energy, delta)
 	_text.queue_redraw()
 
 
@@ -157,6 +178,8 @@ func _input(event: InputEvent) -> void:
 	elif _text.paused and _is(event, JOY_BUTTON_B, KEY_BACKSPACE):
 		_text.result.clear()
 		_show_menu()
+	if _is(event, JOY_BUTTON_BACK, KEY_G):
+		_use_detail((_detail + 1) % DETAILS.size())
 	if event is InputEventKey:
 		_picture_keys(event.keycode)
 
@@ -166,6 +189,10 @@ func _menu_input(event: InputEvent) -> void:
 		start(false)
 	elif _is(event, JOY_BUTTON_Y, KEY_T):
 		start(true)
+	elif _is(event, JOY_BUTTON_LEFT_SHOULDER, KEY_Q):
+		_open_level(_level - 1)
+	elif _is(event, JOY_BUTTON_RIGHT_SHOULDER, KEY_E):
+		_open_level(_level + 1)
 	elif _is(event, JOY_BUTTON_DPAD_UP, KEY_UP):
 		_text.pace = maxi(_text.pace - 1, 0)
 	elif _is(event, JOY_BUTTON_DPAD_DOWN, KEY_DOWN):
@@ -187,6 +214,7 @@ func _click(id: String) -> void:
 	match id.get_slice(" ", 0):
 		"play": start(false)
 		"watch": start(true)
+		"level": _open_level(int(id.get_slice(" ", 1)))
 		"pace": _text.pace = int(id.get_slice(" ", 1))
 		"decks": _text.both_decks = id.ends_with("1")
 
@@ -206,12 +234,18 @@ func _picture_keys(key: Key) -> void:
 		_sharpness.pick(key - KEY_1)
 
 
+func _use_detail(detail: int) -> void:
+	_detail = detail
+	_world.detail = detail
+	_world.use_detail()
+
+
 func _update_readout() -> void:
 	var window := get_window().size
 	var drawn := _sharpness.render_size()
-	_readout.text = "%d fps   %s\nwindow %d x %d   3D drawn at %d x %d (%s)\ngraphics card %.1f ms per frame   processor %.1f ms   sound delay %.0f ms" % [
+	_readout.text = "%d fps   %s\nwindow %d x %d   3D drawn at %d x %d (%s)\ngraphics card %.1f ms per frame   processor %.1f ms   sound delay %.0f ms   detail %s" % [
 		Engine.get_frames_per_second(), RenderingServer.get_video_adapter_name(), window.x, window.y, drawn.x, drawn.y,
-		"auto" if _sharpness.automatic else "fixed", _sharpness.gpu_ms, _sharpness.cpu_ms, AudioServer.get_output_latency() * 1000.0]
+		"auto" if _sharpness.automatic else "fixed", _sharpness.gpu_ms, _sharpness.cpu_ms, AudioServer.get_output_latency() * 1000.0, DETAILS[_detail]]
 
 
 func _run_arguments() -> void:
@@ -220,6 +254,11 @@ func _run_arguments() -> void:
 		var pair := arg.trim_prefix("--").split("=")
 		args[pair[0]] = pair[1] if pair.size() > 1 else ""
 	_text.pace = int(args.get("pace", "0"))
+	if args.has("detail"):
+		_use_detail(int(args.detail))
+	for i in _levels.size():
+		if _levels[i].id == args.get("level", ""):
+			_open_level(i)
 	_until = float(args.get("until", "inf")) if args.has("until") else INF
 	if args.has("size") or args.has("shot"):
 		var pixels: PackedStringArray = args.get("size", "1920x1080").split("x")
@@ -232,7 +271,8 @@ func _run_arguments() -> void:
 		start(true, float(args.get("beat", "-1000")))
 
 
-## --beat may list several beats; each becomes out_BEAT.png.
+## --beat may list several beats; each becomes out_BEAT.png. --warm draws some frames before
+## each, for worlds whose picture builds up over time.
 func _render_shots(args: Dictionary) -> void:
 	set_process(false)
 	await get_tree().process_frame
@@ -242,12 +282,15 @@ func _render_shots(args: Dictionary) -> void:
 		if name_ != "menu":
 			start(true, float(name_) - 2.0)
 			_mixer.stop()
-			for step in 60:
-				_session.update(float(name_) - 2.0 + (step + 1) / 30.0, 1.0 / 60.0)
-				_follow_music(1.0 / 60.0)
-				_clock += 1.0 / 60.0
-				_dial.show_session(_session, _energy, 1.0 / 60.0)
-		_draw_scene(0.0)
+			for step in 120:
+				_session.update(float(name_) - 2.0 + (step + 1) / 60.0, 1.0 / 60.0)
+				_live.clock += 1.0 / 60.0
+				_live.follow(1.0 / 60.0)
+				_draw_scene(1.0 / 60.0)
+				if args.has("warm") and step % 10 == 9:
+					await RenderingServer.frame_post_draw
+		else:
+			_draw_scene(0.0)
 		for i in 2:
 			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s_%s.png" % [args.shot.get_basename(), name_])

@@ -7,6 +7,9 @@ uniform vec2 size = vec2(6.0, 4.0);
 uniform vec4 ports = vec4(0.0); // left from, to, right from, to
 uniform vec2 strength = vec2(0.0);
 uniform vec2 sparks = vec2(0.0);
+uniform vec3 tint : source_color;
+uniform vec3 spark_tint : source_color;
+uniform float brightness = 1.0;
 
 const float RIM_FROM = 0.6108652;
 const float RIM_SPAN = 1.9198622;
@@ -22,6 +25,5 @@ void fragment() {
 	float soft = 0.006 + 0.05 * max(r - 1.0, 0.0); // edges blur with distance
 	float inside = smoothstep(-soft, soft, (angle - port.x) * r) * smoothstep(-soft, soft, (port.y - angle) * r);
 	float fade = exp(-(r - 1.0) * 3.2) * step(1.0, r);
-	vec3 tint = mix(vec3(1.0, 0.86, 0.90), vec3(0.80, 1.0, 0.30), spark);
-	ALBEDO = tint * inside * open * fade * (0.24 * power + 0.40 * spark);
+	ALBEDO = mix(tint, spark_tint, spark) * brightness * inside * open * fade * (0.24 * power + 0.40 * spark);
 }

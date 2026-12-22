@@ -2,10 +2,6 @@ class_name DialText
 extends Control
 ## All words of the game, drawn at window resolution over the 3D picture.
 
-const INK := Color(0.08, 0.07, 0.11)
-const PALE := Color(0.93, 0.92, 0.95)
-const ORANGE := Color(0.88, 0.36, 0.04)
-const LIME := Color(0.79, 0.93, 0.20)
 const SERIF := preload("res://stage/fonts/bodoni-moda.woff2")
 const SANS := preload("res://play/dial/chakra-petch.woff2")
 const STEM_NAMES: Array[String] = ["Bass", "Drums", "Chords", "Air"]
@@ -21,6 +17,7 @@ const KEY_HELP := [
 ]
 
 var camera: Camera3D
+var colors := Palette.new()
 var chart: Chart
 var session: Session
 var energy := PackedFloat32Array()
@@ -28,6 +25,8 @@ var in_menu := true
 var paused := false
 var watching := false
 var pace := 0
+var levels: Array[String] = []
+var level := 0
 var both_decks := true
 var has_pad := false
 ## Shown above the menu after a play-through: [headline, detail]
@@ -62,7 +61,7 @@ func _at(x: float, y: float) -> Vector2:
 	return camera.unproject_position(Vector3(x, y, 0.0))
 
 
-func _write(font: Font, words: String, spot: Vector2, letter: float, color := INK, align := HORIZONTAL_ALIGNMENT_CENTER) -> float:
+func _write(font: Font, words: String, spot: Vector2, letter: float, color := colors.ink, align := HORIZONTAL_ALIGNMENT_CENTER) -> float:
 	var pixels := maxi(int(letter * _unit), 11)
 	var width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
 	var shift := 0.0 if align == HORIZONTAL_ALIGNMENT_LEFT else (width * 0.5 if align == HORIZONTAL_ALIGNMENT_CENTER else width)
@@ -75,8 +74,8 @@ func _draw_ruler() -> void:
 	for i in range(-5, 6):
 		var y := size.y * 0.5 + i * step
 		var length := _unit * (0.07 if i % 5 == 0 else 0.04)
-		draw_line(Vector2(0, y), Vector2(length, y), Color(INK, 0.5), maxf(_unit * 0.002, 1.0), true)
-		draw_line(Vector2(size.x, y), Vector2(size.x - length, y), Color(INK, 0.5), maxf(_unit * 0.002, 1.0), true)
+		draw_line(Vector2(0, y), Vector2(length, y), Color(colors.outside_text, 0.5), maxf(_unit * 0.002, 1.0), true)
+		draw_line(Vector2(size.x, y), Vector2(size.x - length, y), Color(colors.outside_text, 0.5), maxf(_unit * 0.002, 1.0), true)
 
 
 func _draw_songs() -> void:
@@ -84,8 +83,8 @@ func _draw_songs() -> void:
 		var left := deck == 0
 		var align := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
 		var x := _unit * 0.12 if left else size.x - _unit * 0.12
-		_write(SERIF, chart.decks[deck].song, Vector2(x, size.y - _unit * 0.125), 0.075, INK, align)
-		_write(SANS, chart.decks[deck].artist, Vector2(x, size.y - _unit * 0.065), 0.042, Color(INK, 0.8), align)
+		_write(SERIF, chart.decks[deck].song, Vector2(x, size.y - _unit * 0.125), 0.075, colors.outside_text, align)
+		_write(SANS, chart.decks[deck].artist, Vector2(x, size.y - _unit * 0.065), 0.042, Color(colors.outside_text, 0.8), align)
 
 
 func _draw_stems() -> void:
@@ -98,10 +97,10 @@ func _draw_stems() -> void:
 			var pixels := maxi(int(0.056 * _unit), 11)
 			var width := SERIF.get_string_size(STEM_NAMES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x + _unit * 0.05
 			var plate := Rect2(at - Vector2(width, _unit * 0.08) * 0.5, Vector2(width, _unit * 0.08))
-			draw_rect(plate, Color(INK, 0.95) if open else Color(PALE, 0.88))
+			draw_rect(plate, Color(colors.ink, 0.95) if open else Color(colors.pale, 0.88))
 			if open:
-				draw_rect(Rect2(plate.position + Vector2(0, plate.size.y), Vector2(plate.size.x * lit, _unit * 0.012)), LIME)
-			_write(SERIF, STEM_NAMES[i], at + Vector2(0, _unit * 0.019), 0.056, Color.WHITE if open else INK)
+				draw_rect(Rect2(plate.position + Vector2(0, plate.size.y), Vector2(plate.size.x * lit, _unit * 0.012)), colors.strike)
+			_write(SERIF, STEM_NAMES[i], at + Vector2(0, _unit * 0.019), 0.056, colors.on_ink if open else colors.ink)
 
 
 func _draw_cue() -> void:
@@ -119,11 +118,11 @@ func _draw_cue() -> void:
 		words = "Set complete"
 	var lines := _wrap(words, 0.095, 0.78)
 	for i in lines.size():
-		_write(SERIF, lines[i], _at(0, 0.76 - i * 0.105), 0.095, ORANGE if wait == 0 else INK)
+		_write(SERIF, lines[i], _at(0, 0.76 - i * 0.105), 0.095, colors.accent_text if wait == 0 else colors.ink)
 	if wait > 0:
 		_write(SANS, "in %d" % wait, _at(0, 0.535), 0.062)
 	elif wait == 0:
-		_write(SANS, "now", _at(0, 0.535), 0.062, ORANGE)
+		_write(SANS, "now", _at(0, 0.535), 0.062, colors.accent_text)
 
 
 func _wrap(words: String, letter: float, width: float) -> Array[String]:
@@ -145,8 +144,8 @@ func _draw_score() -> void:
 		_write(SANS, "paused" if paused else "pure", _at(0, -0.675), 0.05)
 	var left := _at(-0.34, -0.755)
 	var right := _at(0.34, -0.755)
-	draw_line(left, right, Color(INK, 0.3), maxf(_unit * 0.008, 2.0))
-	draw_line(left, left.lerp(right, clampf(session.beat / chart.length, 0.0, 1.0)), ORANGE, maxf(_unit * 0.008, 2.0))
+	draw_line(left, right, Color(colors.ink, 0.3), maxf(_unit * 0.008, 2.0))
+	draw_line(left, left.lerp(right, clampf(session.beat / chart.length, 0.0, 1.0)), colors.accent_text, maxf(_unit * 0.008, 2.0))
 
 
 func _draw_menu() -> void:
@@ -157,26 +156,40 @@ func _draw_menu() -> void:
 		_write(SANS, result[1], _at(0, 0.61), 0.052)
 	_choice("pace", "Pace", "D-pad up / down" if has_pad else "Up / Down", PACES, pace, -0.56)
 	_choice("decks", "Decks", "D-pad left / right" if has_pad else "Left / Right", DECKS, int(both_decks), 0.56)
+	_draw_levels()
 	_button("play", "Play", "Cross" if has_pad else "Enter", _at(-0.17, -0.725))
 	_button("watch", "Watch", "Triangle" if has_pad else "T", _at(0.17, -0.725))
+
+
+func _draw_levels() -> void:
+	_write(SERIF, levels[level], _at(0, 0.0), 0.11)
+	if levels.size() < 2:
+		return
+	_write(SANS, "Level %d of %d" % [level + 1, levels.size()], _at(0, 0.30), 0.05)
+	_write(SANS, "L1 / R1" if has_pad else "Q / E", _at(0, -0.32), 0.042, Color(colors.ink, 0.8))
+	for way in [-1, 1]:
+		var tip := _at(0.15 * way, -0.22)
+		var back := Vector2(-0.05 * way, 0.035) * _unit
+		draw_colored_polygon([tip, tip + back, tip + Vector2(back.x, -back.y)], colors.accent_text)
+		buttons["level %d" % (level + way)] = Rect2(tip + back * Vector2(0.5, 0) - Vector2(0.07, 0.07) * _unit, Vector2(0.14, 0.14) * _unit)
 
 
 func _choice(id: String, title: String, keys: String, options: Array[String], chosen: int, x: float) -> void:
 	_write(SANS, title, _at(x, 0.30), 0.05)
 	for i in options.size():
 		var spot := _at(x, 0.15 - i * 0.14)
-		var width := _write(SERIF, options[i], spot, 0.105, INK if i == chosen else Color(INK, 0.55))
+		var width := _write(SERIF, options[i], spot, 0.105, colors.ink if i == chosen else Color(colors.ink, 0.55))
 		var rect := Rect2(spot - Vector2(width * 0.5, _unit * 0.09), Vector2(width, _unit * 0.12))
 		if i == chosen:
-			draw_rect(Rect2(rect.position + Vector2(0, rect.size.y), Vector2(width, maxf(_unit * 0.012, 2.0))), ORANGE)
+			draw_rect(Rect2(rect.position + Vector2(0, rect.size.y), Vector2(width, maxf(_unit * 0.012, 2.0))), colors.accent_text)
 		buttons["%s %d" % [id, i]] = rect.grow(_unit * 0.01)
-	_write(SANS, keys, _at(x, -0.32), 0.042, Color(INK, 0.8))
+	_write(SANS, keys, _at(x, -0.32), 0.042, Color(colors.ink, 0.8))
 
 
 func _button(id: String, title: String, key: String, spot: Vector2) -> void:
 	var rect := Rect2(spot - Vector2(0.15, 0.085) * _unit, Vector2(0.30, 0.12) * _unit)
-	draw_rect(rect, INK if id == "play" else LIME)
-	_write(SERIF, title, spot, 0.085, Color.WHITE if id == "play" else INK)
+	draw_rect(rect, colors.ink if id == "play" else colors.strike)
+	_write(SERIF, title, spot, 0.085, colors.on_ink if id == "play" else colors.on_strike)
 	_write(SANS, key, spot + Vector2(0, _unit * 0.082), 0.04)
 	buttons[id] = rect
 
@@ -190,8 +203,8 @@ func _draw_help() -> void:
 		var row_height := _unit * 0.118
 		var box := Rect2(Vector2(_unit * 0.1 if deck == 0 else size.x - _unit * 0.1 - width, size.y * 0.5 - row_height * 2.0 - _unit * 0.03),
 			Vector2(width, row_height * 4.0 + _unit * 0.04))
-		draw_rect(box, Color(PALE, 0.93))
+		draw_rect(box, Color(colors.pale, 0.93))
 		for i in 4:
 			var at := box.position + Vector2(_unit * 0.03, row_height * i + _unit * 0.055)
-			_write(SANS, rows[i * 2], at, letter * 1.1, ORANGE, HORIZONTAL_ALIGNMENT_LEFT)
-			_write(SANS, rows[i * 2 + 1], at + Vector2(0, _unit * 0.05), letter, INK, HORIZONTAL_ALIGNMENT_LEFT)
+			_write(SANS, rows[i * 2], at, letter * 1.1, colors.accent_text, HORIZONTAL_ALIGNMENT_LEFT)
+			_write(SANS, rows[i * 2 + 1], at + Vector2(0, _unit * 0.05), letter, colors.ink, HORIZONTAL_ALIGNMENT_LEFT)

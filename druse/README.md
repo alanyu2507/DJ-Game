@@ -14,7 +14,8 @@ Import `druse/project.godot` and press F5. `main.tscn` is the earlier look test,
 | Knob | Low, medium, high: match the falling lines | D-pad left / right | Square / Circle | Q E | U O |
 | Strike | Hit the lime bars | L1 | R1 | F | H |
 
-Cross or Enter plays, Triangle or T lets the game play, Options or Space pauses, and
+In the menu L1 and R1 (Q and E) change the level. Create or G changes how much detail the
+background has (low, medium, high). Cross or Enter plays, Triangle or T lets the game play, Options or Space pauses, and
 Circle or Backspace leaves from the pause. Tab shows the frame rate.
 
 The scene is drawn larger than the window when the graphics card has time to spare, then
@@ -35,6 +36,31 @@ A new level: split both songs with `tools/build_stems.py`, write the chart, then
 `tools/build_level.py`. Both songs must share a tempo; stretch one first if needed:
 `ffmpeg -i in.flac -af rubberband=tempo=1.0416667 out.flac` took "aestate" from 120 to 125 BPM.
 
+## Making a level
+
+Drop two things in; no shared file changes and the menu finds the level by itself.
+
+1. `play/levels/NAME.json`, as above, plus `"name"` (one short word for the menu), `"order"` (place in
+   the menu), `"world"` (its scene) and `"drops"` (beats on which the full beat comes in).
+2. `worlds/NAME/`, a scene whose root extends `World` (`play/world.gd`). Override what you need:
+   `arrange(camera)` on resize, `pose(live, delta)` every frame, `on_strike(deck, hit)`,
+   `on_line(deck, caught)`, `use_detail()` for the `detail` setting (0 to 2).
+
+`live` (`play/live.gd`) is what is happening right now: `beat`, `kick`, `build`, `drop`, `energy` (what
+you hear of each stem), `loud` (what the song plays), `ports`, `knobs`, flashes for hits and
+misses, `since_hit(deck, stem)`. `live.feed(material)` hands the usual ones to a shader.
+
+Set on the world's root in the inspector:
+
+- `palette` (`play/palette.gd`): colors of the dial, notes and words. The defaults are the crystal
+  world's. On a dark world make `ink` and `outside_text` light, `pale` and `on_ink` dark.
+- `environment`: switches the studio's light, sky and paper backdrop off and uses this. Bring
+  your own lights and background; don't add a WorldEnvironment node.
+
+The dial's glass shows what was drawn in the opaque pass. Transparent and additive things are missing
+from it. If they matter, draw the world into a SubViewport and show that on an opaque sheet behind
+the dial, which also makes feedback trails possible.
+
 ## Tests
 
 ```
@@ -44,10 +70,10 @@ godot --headless --path druse -s tests/run_tests.gd
 
 ## Layout
 
-- `play/`: the game. `chart/` level data and rules, `controls/` input (a new controller is a new
+- `play/`: the game. `world.gd`, `live.gd`, `palette.gd` are what a level's world builds on. `chart/` level data and rules, `controls/` input (a new controller is a new
   subclass of `Controls`), `sound/` the live stem mixer, `dial/` the glass you play on, `session.gd` scoring.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
-- `worlds/crystal/`: the amethyst scenery only. Another world needs `arrange(camera, tall)`, `pose(time)` and `tags()`.
+- `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
 - `tools/`: builds the rock meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art
@@ -67,6 +93,7 @@ The pane outlines live in `panes()` in `build_textures.py`; the print in `build_
 
 ```
 godot --path druse -- --shot=out.png --size=1920x1080 --beat=40,157     # the game, at these beats
+godot --path druse -- --level=NAME --shot=out.png --beat=40 --warm     # another level; --warm draws frames first, for trails
 godot --path druse main.tscn -- --shot=out.png --size=1920x1080 --at=3  # the look test
 ```
 
