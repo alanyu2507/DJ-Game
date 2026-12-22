@@ -57,8 +57,10 @@ void fragment() {
 	float fine_crumple;
 	vec4 broad = skin(local_pos * skin_scale, n, w, lobe * 6.28, crumple);
 	vec4 fine = skin(local_pos * skin_scale * 2.7 + 0.37, n, w, lobe * 6.28 + 0.5, fine_crumple);
-	vec3 tilt = broad.xyz + fine.xyz * 0.6;
-	float fibre = (broad.w + fine.w) * 0.5;
+	float dust;
+	vec4 micro = skin(local_pos * skin_scale * 6.3 + 0.71, n, w, lobe * 6.28 - 0.4, dust);
+	vec3 tilt = broad.xyz + fine.xyz * 0.6 + micro.xyz * 0.45;
+	float fibre = broad.w * 0.42 + fine.w * 0.36 + micro.w * 0.22;
 	vec3 bumped = normalize(n + tilt * skin_depth * mix(0.28, 1.15, foil));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(bumped, 0.0)).xyz);
 

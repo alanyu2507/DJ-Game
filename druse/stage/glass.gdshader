@@ -128,7 +128,7 @@ void fragment() {
 
 	// Ink sits on the back face; its shadow falls a little further in.
 	vec2 parallax = look.xy / -look.z;
-	vec4 print_ = texture(ink, to_uv(p + shift * 0.25 - parallax * 0.012));
+	vec4 print_ = texture(ink, to_uv(p + shift * 0.25 - parallax * 0.012), -0.5);
 	float shade = textureLod(ink, to_uv(p - parallax * 0.05 + vec2(0.004, 0.010)), 4.5).a;
 	behind *= 1.0 - shade * 0.10;
 	vec3 color = mix(behind, print_.rgb, print_.a * (lens ? 0.95 : 1.0));

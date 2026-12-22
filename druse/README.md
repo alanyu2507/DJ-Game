@@ -4,7 +4,10 @@ A real-time scene that tests how close Godot gets to the glass-and-mineral refer
 No gameplay. It is its own Godot 4.8 project because it needs the Forward+ renderer
 and the DJ transition test uses Compatibility.
 
-Import `druse/project.godot` and press F5. Tab hides the frame rate, Esc quits.
+Import `druse/project.godot` and press F5. Tab hides the readout, Esc quits.
+
+The scene is drawn larger than the window when the graphics card has time to spare, then
+shrunk (`stage/sharpness.gd`). Keys 1 to 4 fix that at 1x, 1.25x, 1.5x or 2x; 0 is automatic.
 
 ## Layout
 

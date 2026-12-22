@@ -9,7 +9,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const fonts = process.argv[2];
 const out = join(dirname(fileURLToPath(import.meta.url)), '../stage/textures/print.png');
-const SIZE = 3072;
+const SIZE = 4096;
 const SPAN = 1060;
 const INK = '#15131c';
 const LIME = '#cbea3e';
@@ -20,14 +20,15 @@ const face = (family, pack, weight) => {
   return `@font-face{font-family:${family};font-weight:${weight};src:url(data:font/woff2;base64,${data.toString('base64')})}`;
 };
 const css = [face('Bodoni', 'bodoni-moda', 400), face('Bodoni', 'bodoni-moda', 500), face('Chakra', 'chakra-petch', 400),
-  face('Chakra', 'chakra-petch', 500), face('Mono', 'jetbrains-mono', 400)].join('');
+  face('Chakra', 'chakra-petch', 500), face('Mono', 'jetbrains-mono', 500)].join('');
 
 const s = [];
 const line = (x1, y1, x2, y2, w = 1.2, o = 0.8, c = INK, extra = '') =>
   s.push(`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${c}" stroke-width="${w}" opacity="${o}" ${extra}/>`);
 const rect = (x, y, w, h, c = INK, o = 1) => s.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" opacity="${o}"/>`);
-const text = (x, y, size, str, { font = 'Mono', weight = 400, o = 0.85, anchor = 'start', gap = 0, c = INK, extra = '' } = {}) =>
-  s.push(`<text x="${x}" y="${y}" font-family="${font}" font-weight="${weight}" font-size="${size}" fill="${c}" opacity="${o}" text-anchor="${anchor}" letter-spacing="${gap}" ${extra}>${str}</text>`);
+// Small print stays readable on a 1080p screen: at least 19 units and dark ink.
+const text = (x, y, size, str, { font = 'Mono', weight = 500, o = 0.85, anchor = 'start', gap = 0, c = INK, extra = '' } = {}) =>
+  s.push(`<text x="${x}" y="${y}" font-family="${font}" font-weight="${weight}" font-size="${Math.max(size, 19)}" fill="${c}" opacity="${Math.max(o, 0.72)}" text-anchor="${anchor}" letter-spacing="${gap}" ${extra}>${str}</text>`);
 const dot = (x, y, r = 4, c = INK, o = 1) => s.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" opacity="${o}"/>`);
 const ring = (x, y, r, w = 1, o = 0.5, extra = '') =>
   s.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${INK}" stroke-width="${w}" opacity="${o}" ${extra}/>`);
@@ -61,7 +62,7 @@ s.push(`<clipPath id="h"><path d="M-938 186H-452V850C-700 740 -880 500 -938 186Z
 line(-940, 184, -450, 184, 5, 1);
 text(-905, -158, 24, 'DENSITY', { font: 'Bodoni', weight: 500, gap: 1 });
 text(-905, -132, 12, 'low / mid / high', { o: 0.6 });
-['BASS', 'DRUM', 'KEYS', 'AIR'].forEach((n, i) => { text(-858, -84 + i * 26, 14, n, { o: 0.75 }); text(-792, -84 + i * 26, 14, ['1.0', '.72', '.40', '.08'][i], { o: 0.6 }); });
+['BASS', 'DRUM', 'KEYS', 'AIR'].forEach((n, i) => { text(-858, -84 + i * 26, 14, n, { o: 0.75 }); text(-782, -84 + i * 26, 14, ['1.0', '.72', '.40', '.08'][i], { o: 0.6 }); });
 dot(-700, 90, 6, '#ffe9a0'); dot(-640, 150, 4); dot(-676, 178, 4);
 cross(-700, -630); cross(-452, -470, 8, 0.6); cross(-440, 860, 9, 0.6);
 arc(972, 203, 238, 1.2, 0.4);
@@ -85,7 +86,7 @@ s.push(`<rect x="222" y="122" width="140" height="112" fill="none" stroke="${INK
 [['DECK A', '124.0', '8A', '+0.0'], ['DECK B', '126.0', '9A', '-1.6']].forEach(([n, ...v], i) => {
   const x = 380 + i * 290;
   text(x, 142, 14, n, { o: 0.7 }); line(x, 150, x + 250, 150, 1, 0.3);
-  ['tempo', 'key', 'pitch'].forEach((k, j) => { text(x, 172 + j * 22, 13, k, { o: 0.45 }); text(x + 250, 172 + j * 22, 13, v[j], { o: 0.7, anchor: 'end' }); });
+  ['tempo', 'key', 'pitch'].forEach((k, j) => { text(x, 174 + j * 26, 13, k, { o: 0.45 }); text(x + 250, 174 + j * 26, 13, v[j], { o: 0.7, anchor: 'end' }); });
 });
 // Lens ring scale
 for (let a = 100; a <= 260; a += 8) { const r = a * Math.PI / 180; const k = a % 40 === 20 ? 26 : 14; line(470 + 196 * Math.cos(r), -485 - 196 * Math.sin(r), 470 + (196 - k) * Math.cos(r), -485 - (196 - k) * Math.sin(r), 1.6, 0.55); }
@@ -101,10 +102,10 @@ line(-352, 530, 8, 530, 1, 0.4); line(8, 535, 8, 880, 1.2, 0.5);
 s.push(`<rect x="272" y="418" width="360" height="66" rx="33" fill="none" stroke="${INK}" stroke-width="1.4" opacity=".4"/>`);
 line(305, 451, 500, 451, 1, 0.35); dot(566, 451, 5);
 [['crystal', 'amethyst'], ['growth', 'four stems'], ['tempo', '124 bpm'], ['key', '8A'], ['length', '3:12']].forEach(([a, b], i) => {
-  text(-350, 556 + i * 25, 15, a, { o: 0.7 }); text(-8, 556 + i * 25, 15, b, { o: 0.45, anchor: 'end' }); });
-[['wheel', 'opens the glass'], ['slider', 'how much is heard'], ['knob', 'low / mid / high']].forEach(([a, b], i) => {
-  text(20, 572 + i * 25, 15, a, { o: 0.75 }); text(104, 572 + i * 25, 15, b, { o: 0.45 }); });
-line(452, 560, 452, 756, 4, 0.9, INK, 'stroke-dasharray="58 34 40 34 8 200"');
+  text(-350, 562 + i * 30, 15, a, { o: 0.7 }); text(-8, 562 + i * 30, 15, b, { o: 0.45, anchor: 'end' }); });
+[['wheel', 'opens the glass'], ['slider', 'amount heard'], ['knob', 'low / mid / high']].forEach(([a, b], i) => {
+  text(26, 576 + i * 30, 15, a, { o: 0.75 }); text(112, 576 + i * 30, 15, b, { o: 0.45 }); });
+line(470, 560, 470, 756, 4, 0.9, INK, 'stroke-dasharray="58 34 40 34 8 200"');
 cross(-350, 334, 7, 0.4); cross(66, 334, 7, 0.4); cross(884, 334, 8, 0.6);
 for (const [x, y] of [[240, 340], [262, 340], [745, 340], [585, 708], [618, 742]]) dot(x, y, 4.5);
 for (const x of [-96, -60, -46, -34]) dot(x, 868, x === -96 ? 5 : 4);

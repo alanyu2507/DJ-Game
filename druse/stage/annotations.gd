@@ -30,8 +30,8 @@ func _draw() -> void:
 	for i in columns.size():
 		var x := size.x * (0.14 + 0.36 * i)
 		for row in 3:
-			draw_string(MONO, Vector2(x, size.y - unit * (0.105 - row * 0.034)), columns[i][row],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, int(unit * 0.021), Color(INK, 0.6 if row == 0 else 0.4))
+			draw_string(MONO, Vector2(x, size.y - unit * (0.115 - row * 0.038)), columns[i][row],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, int(unit * 0.025), Color(INK, 0.85 if row == 0 else 0.65))
 	for tag in tags:
 		_draw_tag(tag, unit, thin)
 
