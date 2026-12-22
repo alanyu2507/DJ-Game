@@ -4,9 +4,11 @@ extends RefCounted
 ## the target sound and score the player.
 
 const LANES: Array[String] = [
-	"wheel_a", "slider_a", "bass_a", "filter_a",
-	"wheel_b", "slider_b", "bass_b", "filter_b",
+	"wheel_a", "slider_a", "tempo_a",
+	"wheel_b", "slider_b", "tempo_b",
 ]
+## Played by the mix itself, not by the player.
+const AUTOMATION: Array[String] = ["bass_a", "filter_a", "bass_b", "filter_b"]
 ## A deck quieter than this has no tile to follow.
 const ACTIVE_LEVEL := 0.05
 
@@ -17,6 +19,8 @@ var track_a := ""
 var track_b := ""
 ## lane -> Array of [beat, value], sorted by beat, linear between points.
 var lanes := {}
+## [beat, gap]: rest between changes on one deck from that beat on. Smaller is harder.
+var gap_beats: Array = []
 ## deck -> Array of beats where the button is hit.
 var bumps := {}
 
@@ -36,7 +40,8 @@ static func from_dict(data: Dictionary) -> MixScript:
 	script.length_beats = data["length_beats"]
 	script.track_a = data.get("track_a", "")
 	script.track_b = data.get("track_b", "")
-	script.lanes = data["lanes"]
+	script.lanes = data["lanes"].merged(data["automation"])
+	script.gap_beats = data["gap_beats"]
 	script.bumps = data["bumps"]
 	return script
 
@@ -55,6 +60,14 @@ func value_at(lane: String, beat: float) -> float:
 
 func is_active(deck: String, beat: float) -> bool:
 	return value_at("slider_" + deck, beat) > ACTIVE_LEVEL
+
+
+func gap_at(beat: float) -> float:
+	var gap := 0.0
+	for point in gap_beats:
+		if point[0] <= beat:
+			gap = point[1]
+	return gap
 
 
 func seconds_to_beats(seconds: float) -> float:

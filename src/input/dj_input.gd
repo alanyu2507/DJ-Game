@@ -1,7 +1,7 @@
 class_name DjInput
 extends RefCounted
 ## Device-independent state of the DJ board: two identical decks, each with a
-## wheel, a slider, a button and two knobs. A new controller is a new subclass
+## wheel, a slider, a button and a tempo knob. A new controller is a new subclass
 ## that fills these in; the game reads nothing else.
 
 const DECKS: Array[String] = ["a", "b"]
@@ -9,12 +9,10 @@ const DECKS: Array[String] = ["a", "b"]
 class Deck:
 	## Needle position across the lane, 0 = left, 1 = right.
 	var wheel := 0.5
-	## Linear fader: deck volume, 0..1.
+	## Tile width and color, and deck volume, 0..1.
 	var slider := 0.0
-	## Width knob. 0 = bass cut (narrow tile), 1 = bass full (wide tile).
-	var bass := 1.0
-	## Color knob. 0 = filter open, 1 = fully swept.
-	var filter := 0.0
+	## Tempo knob, 0 = slowest, 0.5 = neutral, 1 = fastest.
+	var tempo := 0.5
 	## True only on the frame the button goes down.
 	var pressed := false
 
