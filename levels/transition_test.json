@@ -1,0 +1,20 @@
+{
+  "title": "Two-track transition",
+  "bpm": 124,
+  "length_beats": 128,
+  "track_a": "res://audio/track_a.ogg",
+  "track_b": "res://audio/track_b.ogg",
+  "lanes": {
+    "crossfader": [[0, 0], [32, 0], [48, 0.5], [80, 0.5], [96, 1]],
+    "bass_a": [[0, 1], [63.75, 1], [64, 0]],
+    "bass_b": [[0, 0], [63.75, 0], [64, 1]],
+    "filter": [[0, 0], [80, 0], [95.75, 1], [96, 0]]
+  },
+  "moves": [
+    {"lane": "crossfader", "start": 32, "end": 48, "label": "Bring in track B"},
+    {"lane": "bass_a", "start": 62, "end": 66, "label": "Cut A bass"},
+    {"lane": "bass_b", "start": 62, "end": 66, "label": "Bring in B bass"},
+    {"lane": "filter", "start": 80, "end": 97, "label": "Sweep A out"},
+    {"lane": "crossfader", "start": 80, "end": 97, "label": "Finish on track B"}
+  ]
+}

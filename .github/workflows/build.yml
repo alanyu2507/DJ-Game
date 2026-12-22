@@ -1,0 +1,53 @@
+name: Test and build
+
+on:
+  pull_request:
+  push:
+    branches: [main, "claude/**"]
+
+permissions:
+  contents: read
+
+env:
+  GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot
+        run: |
+          curl -fsSL -o godot.zip "$GODOT/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP"
+          rm godot.zip
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+      - name: Import
+        run: '"$RUNNER_TEMP/godot" --headless --path . --import'
+      - name: Test
+        run: '"$RUNNER_TEMP/godot" --headless --path . -s tests/run_tests.gd'
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and the Windows template
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/godot.zip" "$GODOT/Godot_v4.8-stable_linux.x86_64.zip"
+          curl -fsSL -o "$RUNNER_TEMP/templates.tpz" "$GODOT/Godot_v4.8-stable_export_templates.tpz"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          dir="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$dir"
+          unzip -q -j "$RUNNER_TEMP/templates.tpz" 'templates/windows_*_x86_64*' templates/version.txt -d "$dir"
+      - name: Export
+        run: |
+          mkdir -p build/windows
+          "$RUNNER_TEMP/godot" --headless --path . --import
+          "$RUNNER_TEMP/godot" --headless --path . --export-release "Windows" build/windows/DJGame.exe
+          test -s build/windows/DJGame.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DJGame-windows
+          path: build/windows
+          if-no-files-found: error
