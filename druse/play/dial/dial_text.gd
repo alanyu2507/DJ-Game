@@ -39,15 +39,17 @@ var buttons := {}
 
 var _unit := 100.0
 var _middle := Vector2.ZERO
+var _dark := 0.0
 var _patch := StyleBoxFlat.new()
 var _outside := Color.BLACK
 var _behind := Color.WHITE
 
 
-func _process(_delta: float) -> void:
-	var dark := smoothstep(0.3, 0.6, night)
-	_outside = colors.outside_text.lerp(colors.glass_text, dark)
-	_behind = colors.pale.lerp(Color(0.02, 0.02, 0.04), dark)
+func _process(delta: float) -> void:
+	# Never in between: gray words would be lost on a gray world.
+	_dark = move_toward(_dark, 1.0 if night > (0.35 if _dark > 0.5 else 0.45) else 0.0, delta * 4.0)
+	_outside = colors.outside_text.lerp(colors.glass_text, _dark)
+	_behind = colors.pale.lerp(Color(0.02, 0.02, 0.04), _dark)
 
 
 func _draw() -> void:
@@ -88,7 +90,7 @@ func _label(font: Font, words: String, spot: Vector2, letter: float, alpha := 1.
 	var shift := 0.0 if align == HORIZONTAL_ALIGNMENT_LEFT else (width * 0.5 if align == HORIZONTAL_ALIGNMENT_CENTER else width)
 	var at := (spot - Vector2(shift, 0)).round()
 	for ring in [0.34, 0.2]:
-		draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, int(pixels * ring), Color(_behind, 0.42 * alpha))
+		draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, int(pixels * ring), Color(_behind, 0.28 * alpha))
 	draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, Color(_outside, alpha))
 
 
@@ -101,9 +103,9 @@ func _draw_songs() -> void:
 		_label(SANS, chart.decks[deck].artist, Vector2(x, size.y - _unit * 0.065), 0.042, 0.85, align)
 
 
-## The names of the stems introduce themselves at the start and come back in the pause.
+## The names of the stems introduce themselves at the start.
 func _draw_stems() -> void:
-	var shown := 1.0 if paused else 1.0 - smoothstep(12.0, 16.0, session.beat)
+	var shown := 0.0 if paused else 1.0 - smoothstep(12.0, 16.0, session.beat)
 	if shown <= 0.0:
 		return
 	for deck in 2:
@@ -148,10 +150,10 @@ func _wrap(words: String, letter: float, width: float) -> Array[String]:
 
 ## A soft patch of the halo's color, for words over a busy part of the world.
 func _cushion(middle: Vector2, width: float, alpha: float) -> void:
-	for i in 6:
-		_patch.set_corner_radius_all(int(_unit * 0.06))
-		_patch.bg_color = Color(_behind, 0.13 * alpha)
-		var room := Vector2(width + _unit * 0.03 * i, _unit * (0.055 + 0.014 * i))
+	for i in 16:
+		var room := Vector2(width + _unit * 0.012 * i, _unit * (0.05 + 0.006 * i))
+		_patch.set_corner_radius_all(int(room.y * 0.5))
+		_patch.bg_color = Color(_behind, 0.05 * alpha)
 		draw_style_box(_patch, Rect2(middle - room * 0.5, room))
 
 
@@ -190,10 +192,10 @@ func _draw_level() -> void:
 	if not result.is_empty():
 		var lines := _wrap(result[0], 0.12, 0.60)
 		for i in lines.size():
-			_write(SERIF, lines[i], _at(X, 0.42 - i * 0.12), 0.12, text)
+			_write(SERIF, lines[i], _at(X, 0.50 - i * 0.11), 0.11, text)
 		var details := result[1].split(", ")
 		for i in details.size():
-			_write(SANS, details[i], _at(X, 0.42 - lines.size() * 0.12 - i * 0.06), 0.045, Color(text, 0.85))
+			_write(SANS, details[i], _at(X, 0.52 - lines.size() * 0.11 - i * 0.06), 0.045, Color(text, 0.85))
 	var full := SERIF.get_string_size(levels[level], HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x / 100.0
 	_write(SERIF, levels[level], _at(X, 0.0), minf(0.20, 0.56 / full), text)
 	if levels.size() < 2:
@@ -210,14 +212,14 @@ func _choice(id: String, title: String, keys: String, options: Array[String], ch
 	const X := 0.60
 	_write(SANS, "%s   %s" % [title, keys], _at(X, y), 0.040, Color(colors.glass_text, 0.7))
 	var widths: Array[float] = []
-	var pixels := int(0.085 * _unit)
+	var pixels := int(0.075 * _unit)
 	for option in options:
 		widths.append(SERIF.get_string_size(option, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x)
-	var space := 0.055 * _unit
+	var space := 0.045 * _unit
 	var whole: float = widths.reduce(func(a: float, b: float) -> float: return a + b) + space * (options.size() - 1)
 	var spot := _at(X, y - 0.115) - Vector2(whole * 0.5, 0)
 	for i in options.size():
-		_write(SERIF, options[i], spot, 0.085, colors.glass_text if i == chosen else Color(colors.glass_text, 0.45), HORIZONTAL_ALIGNMENT_LEFT)
+		_write(SERIF, options[i], spot, 0.075, colors.glass_text if i == chosen else Color(colors.glass_text, 0.45), HORIZONTAL_ALIGNMENT_LEFT)
 		if i == chosen:
 			draw_rect(Rect2(spot + Vector2(0, _unit * 0.022), Vector2(widths[i], maxf(_unit * 0.007, 2.0))), colors.accent_on_glass())
 		buttons["%s %d" % [id, i]] = Rect2(spot - Vector2(0, _unit * 0.08), Vector2(widths[i], _unit * 0.12))
