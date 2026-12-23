@@ -5,6 +5,9 @@ extends Controls
 ## Beats before a line lands at which the knob is turned.
 const KNOB_LEAD := 0.2
 
+## How far the wheels are turned away from where they should be, to look at mistakes.
+var off := 0.0
+
 var _chart: Chart
 var _last := -INF
 
@@ -16,7 +19,7 @@ func _init(chart: Chart) -> void:
 
 func poll(beat: float, _delta: float) -> void:
 	for i in 2:
-		decks[i].wheel = _chart.target(i, "wheel", beat)
+		decks[i].wheel = _chart.target(i, "wheel", beat) + off
 		decks[i].slider = _chart.target(i, "slider", beat)
 		decks[i].knob = _chart.knob_at(i, beat + KNOB_LEAD)
 		decks[i].struck = false

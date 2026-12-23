@@ -4,6 +4,7 @@ extends Node3D
 ##
 ## Tab shows the frame-rate readout. 1 to 4 fix how large the scene is drawn, 0 is automatic.
 ## For stills:  godot --path druse -- --shot=out.png --beat=40 [--size=1920x1080] [--menu] [--pace=1] [--level=NAME]
+##   (add --off=0.15 to see what missed turns look like)
 ## For video:   godot --path druse --write-movie out.avi --fixed-fps 30 -- --watch --beat=24 --until=72 [--level=NAME]
 
 const DETAILS: Array[String] = ["low", "medium", "high"]
@@ -76,7 +77,8 @@ func start(watch: bool, from_beat := -INF) -> void:
 	_session = Session.new(_chart, AutoControls.new(_chart) if watch else _player, _text.both_decks or watch)
 	_session.struck.connect(_on_struck)
 	_session.lined.connect(_on_lined)
-	_session.arrived.connect(func(_deck: int, _control: String) -> void: _mixer.arrive())
+	_session.arrived.connect(_on_arrived)
+	_session.strayed.connect(_on_strayed)
 	_text.session = _session
 	_text.watching = watch
 	_text.paused = false
@@ -129,10 +131,28 @@ func _on_struck(deck: int, hit: bool) -> void:
 		_live.miss_flash[deck] = 1.0
 		return
 	_live.strike_flash[deck] = 1.0
-	_dial.spark(deck)
+	_dial.spark(deck, _session)
 	var pads := Input.get_connected_joypads()
 	if _player and not pads.is_empty():
 		Input.start_joy_vibration(pads[0], 0.0, 0.5, 0.07)
+
+
+## Being in place when a turn or a change of width ends cuts the lasers off.
+func _on_arrived(deck: int, control: String) -> void:
+	_mixer.arrive()
+	if control == "knob":
+		return
+	_dial.shear(deck, _session)
+	var pads := Input.get_connected_joypads()
+	if _player and not pads.is_empty():
+		Input.start_joy_vibration(pads[0], 0.35, 0.25, 0.09)
+
+
+## The lasers of a turn that wasn't made run on past the glass by themselves (see LaserEnds).
+func _on_strayed(deck: int, control: String) -> void:
+	if control != "knob":
+		_mixer.strike(deck, false, false)
+	_live.miss_flash[deck] = 1.0
 
 
 func _on_lined(deck: int, caught: bool) -> void:
@@ -285,6 +305,12 @@ func _run_arguments() -> void:
 		_render_shots(args)
 	elif args.has("watch"):
 		start(true, float(args.get("beat", "-1000")))
+		_miss_by(args)
+
+
+## --off=0.15 turns the ports of a watched game that far from where they should be.
+func _miss_by(args: Dictionary) -> void:
+	(_session.controls as AutoControls).off = float(args.get("off", "0"))
 
 
 ## --beat may list several beats; each becomes out_BEAT.png. --warm draws some frames before
@@ -299,6 +325,7 @@ func _render_shots(args: Dictionary) -> void:
 			start(true, float(name_) - 8.0)
 			_mixer.stop()
 			_session.run = 64.0 # as after a good minute of play
+			_miss_by(args)
 			for step in 480:
 				_session.update(float(name_) - 8.0 + (step + 1) / 60.0, 1.0 / 60.0)
 				_live.clock += 1.0 / 60.0
