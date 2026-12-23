@@ -15,6 +15,8 @@ func _init() -> void:
 			var title := "%s, %s" % [level.id, DialText.PACES[pace]]
 			_test_chart(chart, title)
 			_test_scores(chart, title)
+			if chart.track:
+				_test_mixture(chart, title)
 	_test_paces()
 	_test_live()
 	_test_rules()
@@ -23,6 +25,7 @@ func _init() -> void:
 	_test_controls()
 	_test_mixer()
 	_test_arrivals()
+	_test_strays()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -54,6 +57,32 @@ func _test_chart(chart: Chart, pace: String) -> void:
 		_check(stream.get_length() >= chart.to_seconds(chart.length), "%s: the song is as long as its chart" % pace)
 	for beat in [33.5, 305.0, 307.9, 320.0]: # Rockabye waits in bar 76
 		_check(absf(chart.to_beats(chart.to_seconds(beat)) - beat) < 1e-6, "%s: beats and seconds agree at %.1f" % [pace, beat])
+
+
+## Every pace of a song mixes the movements of both hands, and asks for more of that than of presses.
+func _test_mixture(chart: Chart, title: String) -> void:
+	var counts := {counter = 0, cross = 0, widths = 0}
+	for i in chart.moves.size():
+		var one := chart.moves[i]
+		for j in range(i + 1, chart.moves.size()):
+			var other := chart.moves[j]
+			if one.deck == other.deck or not is_equal_approx(one.end, other.end):
+				continue
+			var ways := [_way(chart, one), _way(chart, other)]
+			if one.control == "wheel" and other.control == "wheel" and ways[0] * ways[1] < 0.0:
+				counts.counter += 1
+			elif [one.control, other.control] in [["wheel", "slider"], ["slider", "wheel"]]:
+				counts.cross += 1
+	for deck in 2:
+		var turns := chart.moves_of(deck, "knob")
+		for i in range(1, turns.size()):
+			counts.widths += int(turns[i].end - turns[i - 1].end <= 2.0)
+	_check(counts.values().min() >= 8, "%s mixes its movements: %s" % [title, counts])
+	_check(chart.moves.size() > chart.strikes.size(), "%s asks for more moves than presses" % title)
+
+
+func _way(chart: Chart, move: Chart.Move) -> float:
+	return move.to - chart.target(move.deck, move.control, move.start)
 
 
 func _test_world(level: LevelList.Entry) -> void:
@@ -188,6 +217,17 @@ func _test_arrivals() -> void:
 		for step in 200:
 			session.update(14.0 + step * 0.02, FRAME)
 		_check(heard.size() == case[1] and (heard.is_empty() or absf(heard[0] - 16.0) < 0.03), "a move that is done in time sounds once, on its beat: %s" % [heard])
+
+
+func _test_strays() -> void:
+	for both in [true, false]:
+		var session := Session.new(_sample([_move(0, "wheel", 0.75), _move(1, "wheel", 0.75)]), Controls.new(), both)
+		var heard := []
+		session.arrived.connect(func(deck: int, _control: String) -> void: heard.append([deck, true]))
+		session.strayed.connect(func(deck: int, _control: String) -> void: heard.append([deck, false]))
+		session.update(16.0, FRAME)
+		session.update(18.0, FRAME)
+		_check(heard == ([[0, false], [1, false]] if both else [[0, false]]), "a missed move is told once, and only for the player's decks: %s" % [heard])
 
 
 func _test_mixer() -> void:

@@ -196,9 +196,14 @@ func lines(deck: int, from: float, to: float) -> Array[float]:
 	for half in range(maxi(ceili(from * 2.0), 0), ceili(minf(to, length) * 2.0)):
 		var beat := half * 0.5
 		var stem := leading_stem(deck, beat)
-		if stem and hits[deck].get(stem, {}).has(beat) and not _knob_turning(deck, beat):
+		if stem and (hits[deck].get(stem, {}).has(beat) or _knob_lands(deck, beat)) and not _knob_turning(deck, beat):
 			found.append(beat)
 	return found
+
+
+## A new width always shows, even if the song has nothing on that beat.
+func _knob_lands(deck: int, beat: float) -> bool:
+	return track and _by_control[deck].knob.any(func(move: Move) -> bool: return absf(move.end - beat) < 0.01)
 
 
 func _knob_turning(deck: int, beat: float) -> bool:

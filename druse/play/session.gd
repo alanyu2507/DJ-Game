@@ -6,6 +6,8 @@ signal struck(deck: int, hit: bool)
 signal lined(deck: int, caught: bool)
 ## A move ended and the player was there in time.
 signal arrived(deck: int, control: String)
+## A move ended and the player did not get there.
+signal strayed(deck: int, control: String)
 
 ## Seconds a press may be off the beat, and how close counts as clean.
 const STRIKE_WINDOW := 0.17
@@ -21,6 +23,11 @@ const GRADES := [[0.78, 1.0], [0.5, 0.7], [0.25, 0.3]]
 ## A mark at least this good keeps the run going.
 const KEEPS_RUN := 0.55
 const STRIKE_WEIGHT := 2.0
+## Falling lines and staying on a block count less than what the player does on the beat.
+const STEADY_WEIGHT := 0.3
+## How close wheel and slider must be to the end of a move, and what arriving is worth.
+const ARRIVAL_REACH := 0.12
+const ARRIVAL_WEIGHT := {wheel = 3.0, slider = 3.0, knob = 1.5}
 
 enum Line { WAITING, CAUGHT, MISSED }
 
@@ -96,12 +103,21 @@ func _judge_arrivals() -> void:
 	while not _arrivals.is_empty() and _arrivals[0].end <= beat:
 		var move: Chart.Move = _arrivals.pop_front()
 		var there := controls.decks[move.deck].knob == int(move.to) if move.control == "knob" \
-			else absf(controls.decks[move.deck].get(move.control) - move.to) < MAGNET_REACH
+			else absf(controls.decks[move.deck].get(move.control) - move.to) < ARRIVAL_REACH
 		if there:
-			arrived.emit(move.deck, move.control)
+			_judge_move(move, true)
 		elif chart.seconds(beat - move.end) < ARRIVAL_WINDOW:
 			waiting.append(move)
+		else:
+			_judge_move(move, false)
 	_arrivals = waiting + _arrivals
+
+
+func _judge_move(move: Chart.Move, there: bool) -> void:
+	if not scored[move.deck]:
+		return
+	_mark(1.0 if there else 0.0, ARRIVAL_WEIGHT[move.control])
+	(arrived if there else strayed).emit(move.deck, move.control)
 
 
 func _pull(deck: int, delta: float) -> void:
@@ -122,7 +138,7 @@ func _judge_lines(deck: int, before: float) -> void:
 		lines[deck][at] = Line.CAUGHT if good else Line.MISSED
 		lined.emit(deck, good)
 		if scored[deck]:
-			_mark(1.0 if good else 0.0)
+			_mark(1.0 if good else 0.0, STEADY_WEIGHT)
 
 
 func _judge_strikes(deck: int) -> void:
@@ -166,7 +182,7 @@ func _judge_ports() -> void:
 			if match_ > grade[0]:
 				credit = grade[1]
 				break
-		_mark(credit)
+		_mark(credit, STEADY_WEIGHT)
 
 
 ## Shared part of port and block, 0..1, or -1 when both are closed.
@@ -195,7 +211,7 @@ func _mark(credit: float, weight := 1.0) -> void:
 	_sum += credit * weight
 	_count += weight
 	if credit >= KEEPS_RUN:
-		run += 0.5 * weight
+		run += maxf(0.5 * weight, 0.5)
 		best_run = maxf(best_run, run)
 	else:
 		run = 0.0

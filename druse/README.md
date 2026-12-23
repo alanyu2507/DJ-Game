@@ -50,7 +50,9 @@ python tools/build_song.py tools/songs/NAME.json song.wav STEMS
 
 `tools/songs/NAME.json` is the song sheet, written by hand: tempo, where bar 1 starts, and for each
 section which parts of the song each hand follows. The script picks the notes from what those parts
-really play. Every pace has its own notes. The stems are only listened to; the game plays the song file.
+really play. Every pace has its own notes. What makes a pace hard is `FIGURES` in the
+script: both wheels turning opposite ways, a turn on one side with a new width on the other, and the
+falling lines changing width several beats in a row. Presses fill the space in between. The stems are only listened to; the game plays the song file.
 
 The song goes to `play/levels/songs/`, which git ignores: these songs belong to someone else and must
 not be pushed. Without the file the level is missing from the menu, and the tests still check its chart.
