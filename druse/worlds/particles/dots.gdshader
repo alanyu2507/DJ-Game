@@ -85,11 +85,12 @@ void vertex() {
 	// The cloth itself is threads until it loosens, so its dots start faint.
 	float cover = mix(0.50, 1.0, loose);
 	// In the dark between the beams dots are faint; a beam wakes every dot it passes through.
-	vec3 shone = rig_in(p);
+	// Not so much at a drop, when all lamps are on: thousands of bright moving dots flicker.
+	vec3 shone = rig_in(p) * mix(1.0, 0.10, drop);
 	// Rings of the beat push the lit dots but hardly brighten them: that would flash.
 	float steady = mix(0.42, 0.80 * mix(1.0, 0.12 + 2.2 * pow(clamp(vein, 0.0, 1.0), 5.0), 0.7) * (0.35 + 1.6 * pow(q.y, 4.0)), loose) + 0.10 * light;
 	tint = tint * level * mix(0.16, 0.10, loose) + shone * (0.6 + 0.5 * tint) * steady * (1.5 + 0.8 * loose);
-	tint *= brightness * share * dim * edge * near * mist * cover;
+	tint *= brightness * mix(share, pow(share, 0.45), drop) * dim * edge * near * mist * cover;
 	if (dot(tint, vec3(1.0)) < 0.003) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	}

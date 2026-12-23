@@ -5,7 +5,7 @@ extends Node3D
 
 const PIECES := 220
 ## Splinters for each full turn of the rim range, so a wide bar breaks into more of them.
-const PER_WIDTH := 110.0
+const PER_WIDTH := 60.0
 const BAR_RADIUS := 0.86
 const WAVE_TIME := 0.55
 
@@ -94,7 +94,7 @@ func burst(open: Vector2, clean: bool) -> void:
 	_wave_age = 0.0
 	_wave.material_override.set_shader_parameter("open", open)
 	_wave.material_override.set_shader_parameter("force", force)
-	var count := clampi(int((open.y - open.x) * PER_WIDTH), 26, 80)
+	var count := clampi(int((open.y - open.x) * PER_WIDTH), 18, 42)
 	for i in count:
 		var piece := _pieces[_next]
 		_next = (_next + 1) % PIECES
@@ -107,7 +107,7 @@ func burst(open: Vector2, clean: bool) -> void:
 		piece.speed = Vector3(way.x, way.y, _random.randf_range(0.3, 1.5) * force)
 		piece.axis = Vector3(_random.randfn(), _random.randfn(), _random.randfn() + 0.01).normalized()
 		piece.turn = _random.randf() * TAU
-		piece.spin = _random.randf_range(-11.0, 11.0)
+		piece.spin = _random.randf_range(-7.0, 7.0)
 		# A few big pieces among many small ones
 		var size := 0.036 + 0.105 * pow(_random.randf(), 2.2)
 		piece.size = Vector3(size * 0.42, size * _random.randf_range(1.0, 1.7), size * 0.34)

@@ -341,7 +341,7 @@ func _aim_lamp(deck: int, port: Vector2) -> void:
 	lamp.spot_angle = clampf((port.y - port.x) * 60.0 + 12.0, 12.0, 70.0)
 	var cut := _ends[deck].burst
 	lamp.light_color = _colors.beam.lerp(_colors.laser, cut).lerp(_colors.beam_strike, _sparks[deck])
-	lamp.light_energy = (2.2 * _strength[deck] + maxf(1.0 * cut, 1.4 * _sparks[deck])) * minf((port.y - port.x) * 12.0, 1.0) * _colors.beam_strength
+	lamp.light_energy = (0.3 * _strength[deck] + maxf(1.0 * cut, 1.4 * _sparks[deck])) * minf((port.y - port.x) * 12.0, 1.0) * _colors.beam_strength
 
 
 ## Fills a fixed-size shader array and its count.

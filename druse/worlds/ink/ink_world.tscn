@@ -153,4 +153,7 @@ tones = Array[Color]([Color(1, 0.46, 0.38, 1), Color(1, 0.2, 0.62, 1), Color(1, 
 strike = Color(0.85, 1, 0.22, 1)
 lamp_energy = 4.0
 beam_share = 0.12
+wash = 0.42
+drop_light = 0.66
+flare = 0.5
 shadows = Array[int]([])

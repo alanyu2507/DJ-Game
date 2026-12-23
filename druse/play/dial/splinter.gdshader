@@ -16,5 +16,5 @@ void fragment() {
 	ALBEDO = color * 0.35;
 	METALLIC = 0.3;
 	ROUGHNESS = 0.12;
-	EMISSION = color * (0.30 + 0.6 * (1.0 - facet)) + room * 0.8 + mix(color, vec3(1.0), 0.45) * heat * 1.6;
+	EMISSION = color * (0.30 + 0.6 * (1.0 - facet)) + room * 0.8 + mix(color, vec3(1.0), 0.45) * heat * 0.9;
 }

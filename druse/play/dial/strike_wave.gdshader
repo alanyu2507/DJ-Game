@@ -37,5 +37,5 @@ void fragment() {
 	float ray = pow(max(inside, 0.0), 3.0) * step(0.45, hash(cell)) * smoothstep(0.0, -0.02, back) * smoothstep(0.92, 1.0, r);
 	float fade = pow(clamp(1.0 - age, 0.0, 1.0), 1.6);
 	float outside = smoothstep(0.90, 0.985, r);
-	ALBEDO = mix(color, vec3(1.0), 0.35 * fade) * (ring * 0.9 + ray * 0.55) * within * fade * outside * force;
+	ALBEDO = mix(color, vec3(1.0), 0.35 * fade) * (ring * 0.40 + ray * 0.25) * within * fade * outside * force;
 }

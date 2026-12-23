@@ -207,7 +207,7 @@ void fragment() {
 	color = mix(color, acid * seen, clamp(cloud.a * 1.3, 0.0, 0.92) * clear * clear * clear);
 	color = mix(color, acid, smoothstep(0.35, 0.6, figure.b) * smoothstep(0.3, 0.7, sharp));
 	color = mix(color, vec3(0.93, 0.97, 1.0) * mix(0.25, 1.0, seen), clamp(figure.g, 0.0, 1.0));
-	color += lamps_on_ink(p, ink) * smoothstep(0.35, 0.95, ink) * mix(0.5, 1.0, dark);
+	color += lamps_on_ink(p, ink) * smoothstep(0.35, 0.95, ink) * mix(0.07, 1.0, dark);
 
 	// Negative windows keep their distance from pure white and black
 	color = mix(color, mix(vec3(0.75, 0.83, 0.88) * seen, vec3(0.035, 0.045, 0.075), clamp(dot(color, vec3(0.3, 0.5, 0.2)) * 1.25, 0.0, 1.0)), negative);

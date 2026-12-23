@@ -107,7 +107,7 @@ void fragment() {
 	}
 	light_ += mix(body, vec3(0.6, 0.85, 1.0), 0.6) * rim * 0.28 * open;
 	light_ += vec3(0.7, 1.0, 0.95) * scan_line(SCREEN_UV, VIEWPORT_SIZE.y) * 0.8 * step(scan, 0.999);
-	light_ *= 1.0 + 0.8 * drop + 0.3 * build * tips;
+	light_ *= 1.0 + 0.2 * drop + 0.3 * build * tips;
 
 	flesh *= mix(vec3(0.45, 0.85, 1.7), vec3(1.0), smoothstep(0.2, 1.0, distance_dim));
 	ALBEDO = flesh * distance_dim * mix(0.25, 1.0, open);

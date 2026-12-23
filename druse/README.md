@@ -82,11 +82,21 @@ Set on the world's root in the inspector:
 ### Light
 
 Give the world a `LightRig` node (`stage/light_rig.gd`), list the materials that show its beams in
-`lit`, call `play(live, delta)` from `pose`, and pass on `on_strike`, `on_line` and `use_detail`. Its
+`lit`, call `play(live, delta)` from `pose`, and pass on `on_strike`,
+`on_arrive`, `on_line` and `use_detail`. Its
 lamps are real `SpotLight3D`s, so lit materials and the dial answer by themselves. Unlit shaders
 include `stage/light_rig.gdshaderinc`: `rig_air` is the beams in the air along a ray, `rig_on` what
 lands on a surface, `rig_in` what passes through a point. Colors, places and power are set per world.
 Don't name a local variable like one of the world's uniforms; Godot mixes them up across includes.
+
+A level is dark most of the time. Its own light (`house`) is nearly off in play, goes out in the last
+bar before each of the level's `drops`, and comes on fully at the drop, racing outwards from the dial.
+In between, what the player does lights it: a hit, a move made in time (`on_arrive`) or a caught line
+sends a wave of light over the scenery. So multiply everything the world shows by `rig_house` plus
+`rig_wash`, both at `rig_spot(SCREEN_UV, VIEWPORT_SIZE)`, and add `rig_wash` where the scenery has no
+light of its own to multiply. `wash`, `flare` and `drop_light` on the rig set how strong that is per
+world. The more is lit already, the less a hit adds, or quick hits would flash. `Live.dark` and
+`Live.blaze` are the same two moments for anything else that should follow them.
 
 Set `night` (0 to 1) in `pose` when the world goes dark: the studio light and the words follow. The
 lens widens at drops (`stage/stage.gd`), so read the camera's position and `fov`, don't assume them.

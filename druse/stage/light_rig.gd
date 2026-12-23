@@ -17,11 +17,10 @@ extends Node3D
 const PER_DECK := 4
 const FANS_PER_DECK := 2
 const WAVES := 10
-## The level's own light in the menu, in play, added by a full beat, and after a drop.
+## The level's own light in the menu, in play, and added by a full beat.
 const HOUSE_MENU := 0.5
 const HOUSE_LOW := 0.05
 const HOUSE_GROOVE := 0.05
-const HOUSE_FULL := 1.0
 const RISE := 3.5
 const FALL := 1.6
 ## How each lamp swings: size and speed in turns per bar.
@@ -43,6 +42,11 @@ const SWING: Array[Vector2] = [Vector2(0.30, 0.25), Vector2(0.38, 0.125), Vector
 @export var power := 1.0
 @export var lamp_energy := 9.0
 @export var laser_power := 1.0
+## How strongly hits light the scenery, and how far they flare the beams.
+@export var wash := 1.0
+## How far a drop turns the level's own light up.
+@export var drop_light := 1.0
+@export var flare := 1.0
 @export var haze := 1.0
 ## How much of the beams shows in the air, compared with what they light. Lasers are not affected.
 @export var beam_share := 1.0
@@ -67,6 +71,7 @@ var thrown := Vector2.ZERO
 var house := HOUSE_MENU
 
 var _front_at := 100.0
+var _last_beat := 0.0
 var _waves := PackedVector4Array()
 var _wave_age := PackedFloat32Array()
 var _wave_peak := PackedFloat32Array()
@@ -161,7 +166,7 @@ func _wave(deck: int, strength_: float) -> void:
 	var tone := white.lerp(tones[deck * 3 + _tone[deck]], 0.62).srgb_to_linear()
 	_waves[free] = Vector4(at.x, at.y, 0.2, 0.0)
 	_wave_age[free] = 0.0
-	_wave_peak[free] = strength_ * (1.0 - 0.97 * _dark) / (1.0 + 0.9 * lit_ + 1.6 * house)
+	_wave_peak[free] = wash * strength_ * (1.0 - 0.97 * _dark) / (1.0 + 0.9 * lit_ + 2.2 * house)
 	_wave_tint[free] = Vector4(tone.r, tone.g, tone.b, 0.0)
 
 
@@ -178,10 +183,13 @@ func _dim(live: Live, delta: float) -> void:
 	_dark = live.dark
 	var want := HOUSE_MENU
 	if live.playing:
-		want = lerpf(HOUSE_LOW + HOUSE_GROOVE * groove, HOUSE_FULL, live.blaze) * (1.0 - live.dark)
+		want = lerpf(HOUSE_LOW + HOUSE_GROOVE * groove, drop_light, live.blaze) * (1.0 - live.dark)
 	if live.playing and live.since_drop < 0.5 and house < 0.5:
 		_front_at = 0.0
-	house = move_toward(house, want, delta * (HOUSE_FULL * 7.0 if live.blaze > 0.5 else 0.9))
+	if live.playing and absf(live.beat - _last_beat) > 4.0: # started in the middle of a song
+		house = want
+	_last_beat = live.beat
+	house = move_toward(house, want, delta * (drop_light * 7.0 if live.blaze > 0.5 else 0.9))
 	_front_at = minf(_front_at + delta * 11.0, 100.0)
 	for i in WAVES:
 		_wave_age[i] += delta
@@ -214,7 +222,7 @@ func _listen(live: Live, delta: float) -> void:
 		_aim[deck] = lerpf(_aim[deck], aim, 1.0 - exp(-7.0 * delta))
 		_spread[deck] = lerpf(_spread[deck], spread, 1.0 - exp(-7.0 * delta))
 		_fan_tilt[deck] = lerpf(_fan_tilt[deck], aim, 1.0 - exp(-3.0 * delta))
-	_fan_turn += delta * (0.22 + 0.35 * burst)
+	_fan_turn += delta * (0.22 + 0.08 * burst)
 
 
 func _move(live: Live, delta: float) -> void:
@@ -252,7 +260,7 @@ func _move(live: Live, delta: float) -> void:
 		else:
 			heard = 0.45 + 0.15 * sin(live.clock * 0.6 + i)
 		var want := on * heard * (0.10 + 0.12 * groove + 0.10 * live.kick * groove)
-		want += 0.65 * thrown[deck]
+		want += 0.65 * flare * thrown[deck]
 		want += 1.5 * burst * (0.75 + 0.25 * heard)
 		want *= 1.0 - live.dark
 		want *= 1.0 - 0.85 * clampf(_sunk[deck], 0.0, 1.0)

@@ -104,9 +104,11 @@ func _test_live() -> void:
 	live.follow(FRAME)
 	_check(is_equal_approx(live.since_hit(0, 1), 1.0) and live.since_hit(1, 1) == INF, "worlds can ask when a stem last hit")
 	_check(live.drop == 0.0 and live.to_drop == 3.0 and live.build > 0.8, "worlds feel a drop coming")
+	_check(live.dark == 1.0 and live.blaze == 0.0, "the lights are out before a drop")
 	session.update(8.0, FRAME)
 	live.follow(FRAME)
 	_check(live.drop == 1.0 and live.build == 0.0 and live.since_drop == 0.0, "worlds feel a drop land")
+	_check(live.dark == 0.0 and live.blaze == 1.0, "all lights come on at a drop")
 
 
 func _play(chart: Chart, controls: Controls) -> Session:

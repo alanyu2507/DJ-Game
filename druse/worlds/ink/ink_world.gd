@@ -104,7 +104,7 @@ func _fit(view: SubViewport, height: int) -> void:
 
 func on_strike(deck: int, hit: bool) -> void:
 	_rig.on_strike(deck, hit)
-	_jolt = maxf(_jolt, 0.22 if hit else 0.6)
+	_jolt = maxf(_jolt, 0.08 if hit else 0.6)
 	if hit:
 		var tip := _marks.tips[deck * 4 + 3]
 		_pour(tip.normalized() * maxf(tip.length(), 1.12), 0.16, BLUE if deck == 0 else MAGENTA)
@@ -167,7 +167,7 @@ func _feel(live: Live, delta: float) -> void:
 	var dark := (1.0 - _groove) * 0.55 + live.build * 0.45 if live.playing else 0.0
 	_dusk = lerpf(_dusk, dark, 1.0 - exp(-delta * (0.9 if dark > _dusk else 1.6)))
 	if live.drop > _was_drop + 0.3:
-		_jolt = 0.6
+		_jolt = 0.25
 		for i in DROPS:
 			var angle := deg_to_rad([200.0, 340.0, 150.0, 30.0][i])
 			_pour(Vector2.from_angle(angle) * 1.2, 0.30, BLACK if i < 2 else (BLUE if i == 2 else MAGENTA))
@@ -262,7 +262,7 @@ func _pose_wing(live: Live, deck: int, delta: float) -> void:
 	var steps := clampi(ceili(delta / 0.017), 1, 4)
 	for i in steps:
 		var dt := delta / steps
-		_open_speed[deck] += ((want - _open[deck]) * 14.0 - _open_speed[deck] * 4.6) * dt
+		_open_speed[deck] += ((want - _open[deck]) * 7.0 - _open_speed[deck] * 4.6) * dt
 		_open[deck] += _open_speed[deck] * dt
 	var open := _open[deck]
 	var beat_ := 0.05 * live.kick * open
