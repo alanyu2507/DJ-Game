@@ -45,8 +45,9 @@ var _behind := Color.WHITE
 
 
 func _process(_delta: float) -> void:
-	_outside = colors.outside_text.lerp(colors.glass_text, night)
-	_behind = colors.pale.lerp(Color(0.02, 0.02, 0.04), night)
+	var dark := smoothstep(0.3, 0.6, night)
+	_outside = colors.outside_text.lerp(colors.glass_text, dark)
+	_behind = colors.pale.lerp(Color(0.02, 0.02, 0.04), dark)
 
 
 func _draw() -> void:

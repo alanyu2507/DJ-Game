@@ -135,7 +135,7 @@ float wedge(float r, float angle, vec4 b, out vec2 out_) {
 
 vec3 block_light(float r) {
 	vec3 c = mix(block_inner, block_middle, smoothstep(INNER, 0.60, r));
-	return mix(c, block_outer, smoothstep(0.58, OUTER, r) * 0.75);
+	return mix(c, block_outer, smoothstep(0.62, OUTER, r) * 0.45);
 }
 
 // The coming mix: bars of colored light in the glass. glow is added, veil dims what is behind.
@@ -161,10 +161,10 @@ void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec
 		// Light is strongest at the cut edges and hangs as haze between them
 		float edge = smoothstep(0.030, 0.0, -d);
 		float streaks = 0.90 + 0.10 * sin(angle * 9.0 + r * 7.0 - clock * 0.9);
-		float body = (0.42 + 0.34 * near_rim + 0.16 * kick * near_rim) * streaks;
-		glow += c * lit * born * (body + edge * edge * 0.9);
+		float body = (0.24 + 0.24 * near_rim + 0.16 * kick * near_rim) * streaks * (0.45 + 0.75 * exp(d * 15.0));
+		glow += c * lit * born * (body + edge * edge * 1.05);
 		glow += c * (1.0 - lit) * born * exp(-max(d, 0.0) * 26.0) * 0.20;
-		veil *= 1.0 - 0.72 * lit * born;
+		veil *= 1.0 - 0.58 * lit * born;
 		// A fine cut across it on each bar
 		float when = beat + (OUTER - r) / (OUTER - INNER) * beats_shown;
 		float cut = abs(when - floor(when / 4.0 + 0.5) * 4.0) * (OUTER - INNER) / beats_shown;
@@ -210,7 +210,7 @@ void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec
 
 	// A strike floods the whole piece
 	float spark = deck == 0 ? sparks.x : sparks.y;
-	glow += strike_color * spark * (0.06 + 0.34 * smoothstep(0.5, 1.0, r));
+	glow += strike_color * spark * (0.03 + 0.20 * smoothstep(0.5, 1.0, r));
 }
 
 // Falling lines: rungs of light in the bar, as wide as the knob should be set.
@@ -285,7 +285,7 @@ void fragment() {
 	float haze = 0.002 + 0.006 * (1.0 - edge) + 0.05 * cloud;
 	vec2 aspect = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0);
 	float lod = max(log2(haze * VIEWPORT_SIZE.y * 0.55), 0.0);
-	float turn = hash(floor(FRAGCOORD.xy)) * 1.2;
+	float turn = hash(floor(FRAGCOORD.xy)) * 0.6;
 	vec3 world = vec3(0.0);
 	vec3 total = vec3(1e-3);
 	for (int i = 0; i < TAPS; i++) {
@@ -362,10 +362,10 @@ void fragment() {
 	// A thin film on the front splits what it mirrors into colors that wander with the light
 	float film = dot(n, -look) * 9.0 + at.y * 1.6 + at.x * 1.1 + clock * 0.11;
 	vec3 split = 0.5 + 0.5 * cos(film + vec3(0.0, 2.1, 4.2));
-	color += split * (studio_at(mirrored, 4.5) * 0.10 + 0.012) * edge_light * (1.0 - edge * 0.5) * veil;
+	color += (split - 0.35) * world * studio_at(mirrored, 4.5) * 0.45 * veil;
 	vec3 back_mirror = reflect(world_look, normalize((MODEL_MATRIX * vec4(n_back, 0.0)).xyz));
 	color += studio_at(back_mirror, 3.0) * tint * far_edge * 0.10;
-	color += (hash(floor(FRAGCOORD.xy) + 7.0) - 0.5) * 0.008;
+	color += (hash(floor(FRAGCOORD.xy) + 7.0) - 0.5) * 0.003;
 
 	parts = vec4(edge, far_edge, notes * play_alpha);
 	far_normal = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(-n_back, 0.0)).xyz);
@@ -401,5 +401,7 @@ void light() {
 	float away = clamp(-dot(inside_at / max(r, 1e-3), flat_light), 0.0, 1.0);
 	float bow = smoothstep(0.10, 0.0, abs(r - mix(0.72, 0.95, away))) * pow(away, 6.0);
 	spec += (bow * 0.38 + pow(away, 3.0) * smoothstep(0.55, 1.0, r) * 0.05) * grazing * (1.0 - parts.w * 0.8);
+	vec3 split = 0.75 + 0.45 * cos(dot(NORMAL, h) * 22.0 + inside_at.y * 2.0 + vec3(0.0, 2.1, 4.2));
+	SPECULAR_LIGHT += lit * split * shine(NORMAL, h, 9.0) * 0.035;
 	SPECULAR_LIGHT += lit * mix(vec3(1.0), vec3(0.9, 0.95, 1.0), parts.y) * spec;
 }

@@ -30,9 +30,9 @@ extends Resource
 ## Falling lines and the slit that catches them.
 @export var line := Color(1.0, 1.0, 1.0)
 ## Blocks of the coming mix, from the dial's middle to the rim.
-@export var block_inner := Color(0.978, 0.68, 0.381)
-@export var block_middle := Color(0.991, 0.735, 0.843)
-@export var block_outer := Color(1.017, 1.009, 1.022)
+@export var block_inner := Color(1.0, 0.52, 0.16)
+@export var block_middle := Color(1.0, 0.42, 0.62)
+@export var block_outer := Color(1.0, 0.86, 0.95)
 
 @export_group("Light")
 ## Glow in the glass for bass, drums, chords and air.

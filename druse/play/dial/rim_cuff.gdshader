@@ -50,6 +50,6 @@ void fragment() {
 	// A slit of light along the outer face
 	float slit = smoothstep(0.034, 0.012, abs(across)) * smoothstep(0.6, 0.95, outward);
 	float seam = smoothstep(0.007, 0.003, abs(radial + 0.017)) * step(0.0, across);
-	vec3 glow = mix(light * (0.35 + 1.4 * power) * fits, spark_light * 3.0, spark);
+	vec3 glow = mix(light * (0.35 + 1.4 * power) * fits, spark_light * 1.6, spark);
 	EMISSION = glow * (slit * 2.0 + seam * 2.4 + 0.10) + room;
 }
