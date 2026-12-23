@@ -100,7 +100,15 @@ the dial, which also makes feedback trails possible.
 Three solid pieces of glass (`play/dial/glass_shape.gd`) with a metal cuff on each rim for the port.
 `glass_body.gdshader` follows a look through them: bent at the front, past the notes at their depth,
 bent again at the back, then into the world. There is no ink on it and there are no arrows. Before a
-turn, light gathers on the rim where the port goes next, and it is full when the turn ends. Mistakes
+turn, light gathers on the rim where the port goes next, and it is full when the turn ends.
+
+Each edge of the coming light is a laser, and the port has an end for each (`play/dial/laser_ends.gd`).
+An end that stands on its laser shears it off in sparks; arriving on the beat gives a burst. An end that
+doesn't lets the laser run on past the glass in red, and the light behind it turns gray. During a move two
+thin sights show where the lasers will land. Strike bars are hit inside the white box at the rim, and
+break into splinters (`shatter.gd`). All of this makes its own light, so it also shows in a dark world.
+`--off=0.15` plays a watched game with the ports turned that far away. Splinters are opaque, so the
+glass shows them too. Mistakes
 cloud the glass; the score itself only shows in the pause and at the end.
 
 It is lit by the world's own Light3D nodes: lights beside and behind it (z -3 to 0) make its edges
