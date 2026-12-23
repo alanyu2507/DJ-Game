@@ -68,12 +68,16 @@ godot --headless --path druse --import
 godot --headless --path druse -s tests/run_tests.gd
 ```
 
+Levels that glitch or flash also need a check against photosensitive seizures. Record the
+level and measure it, see `tests/check_flashes.py`.
+
 ## Layout
 
 - `play/`: the game. `world.gd`, `live.gd`, `palette.gd` are what a level's world builds on. `chart/` level data and rules, `controls/` input (a new controller is a new
   subclass of `Controls`), `sound/` the live stem mixer, `dial/` the glass you play on, `session.gd` scoring.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
 - `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
+- `worlds/ink/`: ink hands and wings on white paper. The pipeline is described at the top of `ink_world.gd`.
 - `tools/`: builds the rock meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art
@@ -85,6 +89,7 @@ python tools/build_textures.py
 node tools/build_print.mjs <folder with the unpacked @fontsource packages>
 node tools/build_play_print.mjs
 python tools/build_strikes.py
+python tools/build_hand.py
 ```
 
 The pane outlines live in `panes()` in `build_textures.py`; the print in `build_print.mjs` follows them.
