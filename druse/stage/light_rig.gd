@@ -21,7 +21,7 @@ const WAVES := 10
 const HOUSE_MENU := 0.5
 const HOUSE_LOW := 0.05
 const HOUSE_GROOVE := 0.05
-const HOUSE_FULL := 1.35
+const HOUSE_FULL := 1.0
 const RISE := 3.5
 const FALL := 1.6
 ## How each lamp swings: size and speed in turns per bar.
@@ -161,7 +161,7 @@ func _wave(deck: int, strength_: float) -> void:
 	var tone := white.lerp(tones[deck * 3 + _tone[deck]], 0.62).srgb_to_linear()
 	_waves[free] = Vector4(at.x, at.y, 0.2, 0.0)
 	_wave_age[free] = 0.0
-	_wave_peak[free] = strength_ * (1.0 - 0.85 * _dark) / (1.0 + 0.9 * lit_)
+	_wave_peak[free] = strength_ * (1.0 - 0.97 * _dark) / (1.0 + 0.9 * lit_ + 1.6 * house)
 	_wave_tint[free] = Vector4(tone.r, tone.g, tone.b, 0.0)
 
 
@@ -187,7 +187,7 @@ func _dim(live: Live, delta: float) -> void:
 		_wave_age[i] += delta
 		var age := _wave_age[i]
 		_waves[i].z = 0.2 + 3.4 * (1.0 - exp(-age * 2.6))
-		_waves[i].w = _wave_peak[i] * smoothstep(0.0, 0.09, age) * exp(-age * (1.1 + 2.5 * live.dark))
+		_waves[i].w = _wave_peak[i] * smoothstep(0.0, 0.09, age) * exp(-age * 1.5) * (1.0 - 0.95 * live.dark)
 
 
 func _listen(live: Live, delta: float) -> void:
@@ -252,7 +252,7 @@ func _move(live: Live, delta: float) -> void:
 		else:
 			heard = 0.45 + 0.15 * sin(live.clock * 0.6 + i)
 		var want := on * heard * (0.10 + 0.12 * groove + 0.10 * live.kick * groove)
-		want += 0.75 * thrown[deck]
+		want += 0.65 * thrown[deck]
 		want += 1.5 * burst * (0.75 + 0.25 * heard)
 		want *= 1.0 - live.dark
 		want *= 1.0 - 0.85 * clampf(_sunk[deck], 0.0, 1.0)
@@ -295,7 +295,7 @@ func _send(live: Live) -> void:
 		var turn := live.clock * 0.35 + deck * PI
 		_front[deck].position = Vector3(side * (1.3 + 0.5 * sin(turn)), 1.1 * cos(turn * 0.8) + 0.3, 1.7)
 		_front[deck].light_color = _colors[deck * PER_DECK]
-		_front[deck].light_energy = front_energy * (0.25 + 0.6 * _powers[deck * PER_DECK])
+		_front[deck].light_energy = front_energy * (0.25 * minf(house, 1.0) + 0.45 * _powers[deck * PER_DECK]) * (1.0 - 0.9 * live.dark)
 	var fans := _fans(live)
 	for material in lit:
 		for pair in [["head_at", at], ["head_way", way], ["head_light", light], ["fan_at", fans[0]], ["fan_way", fans[1]],
@@ -318,7 +318,7 @@ func _fans(live: Live) -> Array[PackedVector4Array]:
 		var air := live.energy[deck * 4 + 3] if live.playing else 0.4
 		var tone := _colors[deck * PER_DECK + 1].lerp(tones[deck * 3 + 2], 0.5).srgb_to_linear()
 		var strength := _lasers * laser_power * (0.5 + 0.65 * clampf(air * 1.5 + live.drop, 0.0, 1.0)) * (0.7 if kind == 1 else 1.0)
-		strength *= 1.0 - clampf(_sunk[deck], 0.0, 1.0)
+		strength *= (1.0 - clampf(_sunk[deck], 0.0, 1.0)) * (1.0 - live.dark)
 		out[0].append(Vector4(spot.x, spot.y, spot.z, 0.30 + 0.45 * _spread[deck] + 0.30 * burst))
 		out[1].append(Vector4(middle.x, middle.y, middle.z, 11.0 if kind == 0 else 7.0))
 		out[2].append(Vector4(open_way.x, open_way.y, open_way.z, 0.0))

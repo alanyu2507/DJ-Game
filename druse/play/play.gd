@@ -139,6 +139,7 @@ func _on_struck(deck: int, hit: bool) -> void:
 
 ## Being in place when a turn or a change of width ends cuts the lasers off.
 func _on_arrived(deck: int, control: String) -> void:
+	_world.on_arrive(deck, control)
 	_mixer.arrive()
 	if control == "knob":
 		return

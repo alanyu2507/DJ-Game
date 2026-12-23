@@ -232,6 +232,7 @@ func pose(live: Live, delta: float) -> void:
 	var dust := _dust.material_override as ShaderMaterial
 	live.feed(dust)
 	dust.set_shader_parameter("since_drop", minf(live.since_drop, 1000.0))
+	_hud.modulate.a = 1.0 - 0.96 * live.dark
 	_hud.show_live(live, _colonies, _windows, _window_stems, _sweep, _hurt)
 
 
