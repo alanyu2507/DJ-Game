@@ -206,6 +206,7 @@ void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec
 		glow = mix(glow, accent * 1.8 + 0.25, full * next.z);
 		glow += accent * next.z * (exp(-max(e, 0.0) * 22.0) * 0.55 * next.w + exp(-max(d, 0.0) * 30.0) * 0.18);
 		veil *= 1.0 - max(whole * 0.4, full) * next.z;
+		notes.y = max(notes.y, whole * next.z); // keeps caustics from drowning it
 	}
 
 	// A strike floods the whole piece
