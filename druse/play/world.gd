@@ -13,8 +13,13 @@ extends Node3D
 ## WorldEnvironment node; Godot only uses one.
 @export var environment: Environment
 
+## Camera, studio lights and paper. Set before the world is ready.
+var stage: Stage
 ## How much the graphics card can take: 0 low, 1 medium, 2 high.
 var detail := 2
+## 0 in the light `palette` was made for, 1 when the world is dark. Set it in `pose`; the
+## studio's lights and the words outside the dial follow.
+var night := 0.0
 
 
 ## Called at the start and whenever the window changes shape.

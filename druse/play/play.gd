@@ -33,7 +33,6 @@ func _ready() -> void:
 	for level in _levels:
 		_text.levels.append(level.name)
 	get_viewport().size_changed.connect(_fit)
-	_stage.frame(false)
 	_open_level(0)
 	_run_arguments()
 
@@ -45,6 +44,7 @@ func _open_level(index: int) -> void:
 		_world.free()
 	_world = (load(_levels[_level].world) as PackedScene).instantiate()
 	_world.detail = _detail
+	_world.stage = _stage
 	add_child(_world)
 	_stage.surround(_world.environment)
 	var palette := _world.palette if _world.palette else Palette.new()
@@ -63,6 +63,7 @@ func _load_chart() -> void:
 
 
 func _fit() -> void:
+	_stage.camera.fov = Stage.LENS
 	_stage.frame(false)
 	_world.arrange(_stage.camera)
 	_readout.add_theme_font_size_override("font_size", int(maxf(get_viewport().get_visible_rect().size.y / 60.0, 14.0)))
@@ -159,8 +160,9 @@ func _advance(delta: float) -> void:
 
 
 func _draw_scene(delta: float) -> void:
-	_stage.pose(_live.clock)
 	_world.pose(_live, delta)
+	_stage.follow(_live, _world.night, delta)
+	_stage.pose(_live.clock)
 	_dial.rest(_live.clock)
 	if _session:
 		_dial.show_session(_session, _live.energy, delta)
@@ -281,14 +283,15 @@ func _render_shots(args: Dictionary) -> void:
 		await RenderingServer.frame_post_draw
 	for name_ in (["menu"] if args.has("menu") else args.get("beat", "0").split(",")):
 		if name_ != "menu":
-			start(true, float(name_) - 2.0)
+			start(true, float(name_) - 8.0)
 			_mixer.stop()
-			for step in 120:
-				_session.update(float(name_) - 2.0 + (step + 1) / 60.0, 1.0 / 60.0)
+			_session.run = 64.0 # as after a good minute of play
+			for step in 480:
+				_session.update(float(name_) - 8.0 + (step + 1) / 60.0, 1.0 / 60.0)
 				_live.clock += 1.0 / 60.0
 				_live.follow(1.0 / 60.0)
 				_draw_scene(1.0 / 60.0)
-				if args.has("warm") and step % 10 == 9:
+				if args.has("warm") and step >= 360 and step % 10 == 9:
 					await RenderingServer.frame_post_draw
 		else:
 			_draw_scene(0.0)
