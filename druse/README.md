@@ -58,6 +58,18 @@ Set on the world's root in the inspector:
 - `environment`: switches the studio's light, sky and paper backdrop off and uses this. Bring
   your own lights and background; don't add a WorldEnvironment node.
 
+### Light
+
+Give the world a `LightRig` node (`stage/light_rig.gd`), list the materials that show its beams in
+`lit`, call `play(live, delta)` from `pose`, and pass on `on_strike`, `on_line` and `use_detail`. Its
+lamps are real `SpotLight3D`s, so lit materials and the dial answer by themselves. Unlit shaders
+include `stage/light_rig.gdshaderinc`: `rig_air` is the beams in the air along a ray, `rig_on` what
+lands on a surface, `rig_in` what passes through a point. Colors, places and power are set per world.
+Don't name a local variable like one of the world's uniforms; Godot mixes them up across includes.
+
+Set `night` (0 to 1) in `pose` when the world goes dark: the studio light and the words follow. The
+lens widens at drops (`stage/stage.gd`), so read the camera's position and `fov`, don't assume them.
+
 The dial's glass shows what was drawn in the opaque pass. Transparent and additive things are missing
 from it. A shader with `depth_draw_never` counts as transparent too. If they matter, draw the world into a SubViewport and show that on an opaque sheet behind
 the dial, which also makes feedback trails possible.
