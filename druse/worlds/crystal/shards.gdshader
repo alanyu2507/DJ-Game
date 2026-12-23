@@ -42,12 +42,13 @@ void fragment() {
 	vec3 ray = world - CAMERA_POSITION_WORLD;
 	float far = length(ray);
 	vec3 violet = mix(vec3(0.30, 0.22, 0.62), vec3(0.66, 0.50, 0.86), own.y);
-	ALBEDO = violet;
+	float edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
+	ALBEDO = violet * 0.45;
 	ROUGHNESS = 0.16;
 	SPECULAR = 0.9;
 	METALLIC = 0.35;
 	BACKLIGHT = violet * 0.5;
-	EMISSION = violet * 0.02 + 1.0 - exp(-rig_air(CAMERA_POSITION_WORLD, ray / far, far, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
+	EMISSION = violet * (0.02 + 0.10 * edge) + 1.0 - exp(-rig_air(CAMERA_POSITION_WORLD, ray / far, far, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
 }
 
 // Light bends through thin splinters, so they also glow with a lamp behind them.

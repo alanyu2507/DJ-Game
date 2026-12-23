@@ -69,7 +69,7 @@ func _scatter(count: int) -> void:
 	for i in count:
 		var at := Vector3(rng.randf_range(-4.6, 4.6), rng.randf_range(-2.7, 2.7), rng.randf_range(-7.6, 1.0))
 		many.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
-		many.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), lerpf(0.016, 0.17, pow(rng.randf(), 5.0))))
+		many.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), lerpf(0.014, 0.10, pow(rng.randf(), 4.0))))
 	_shards.multimesh = many
 
 

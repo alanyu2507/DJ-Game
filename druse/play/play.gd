@@ -82,7 +82,7 @@ func start(watch: bool, from_beat := -INF) -> void:
 	_text.in_menu = false
 	_dial.show_game(true)
 	if from_beat > -_chart.lead_in:
-		_session.update(from_beat, 0.0)
+		_session.skip_to(from_beat)
 	_live.begin(_session)
 	_mixer.play(_chart.to_seconds(_session.beat))
 
@@ -163,9 +163,10 @@ func _draw_scene(delta: float) -> void:
 	_world.pose(_live, delta)
 	_stage.follow(_live, _world.night, delta)
 	_stage.pose(_live.clock)
-	_dial.rest(_live.clock)
+	_dial.rest(_live, delta)
 	if _session:
 		_dial.show_session(_session, _live.energy, delta)
+	_text.night = _world.night
 	_text.queue_redraw()
 
 
@@ -192,6 +193,8 @@ func _menu_input(event: InputEvent) -> void:
 		start(false)
 	elif _is(event, JOY_BUTTON_Y, KEY_T):
 		start(true)
+	elif _is(event, JOY_BUTTON_X, KEY_H):
+		_text.show_help = not _text.show_help
 	elif _is(event, JOY_BUTTON_LEFT_SHOULDER, KEY_Q):
 		_open_level(_level - 1)
 	elif _is(event, JOY_BUTTON_RIGHT_SHOULDER, KEY_E):
@@ -218,6 +221,7 @@ func _click(id: String) -> void:
 		"play": start(false)
 		"watch": start(true)
 		"level": _open_level(int(id.get_slice(" ", 1)))
+		"help": _text.show_help = not _text.show_help
 		"pace": _text.pace = int(id.get_slice(" ", 1))
 		"decks": _text.both_decks = id.ends_with("1")
 
