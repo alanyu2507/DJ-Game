@@ -52,14 +52,26 @@ misses, `since_hit(deck, stem)`. `live.feed(material)` hands the usual ones to a
 
 Set on the world's root in the inspector:
 
-- `palette` (`play/palette.gd`): colors of the dial, notes and words. The defaults are the crystal
-  world's. On a dark world make `ink` and `outside_text` light, `pale` and `on_ink` dark.
+- `palette` (`play/palette.gd`): colors of the glass, the light in it and the words outside it. The
+  defaults are the crystal world's. On a dark world make `outside_text` light and `pale` dark. Set
+  `night` (0 to 1) when the world darkens, and the words follow.
 - `environment`: switches the studio's light, sky and paper backdrop off and uses this. Bring
   your own lights and background; don't add a WorldEnvironment node.
 
 The dial's glass shows what was drawn in the opaque pass. Transparent and additive things are missing
 from it. A shader with `depth_draw_never` counts as transparent too. If they matter, draw the world into a SubViewport and show that on an opaque sheet behind
 the dial, which also makes feedback trails possible.
+
+## The dial
+
+Three solid pieces of glass (`play/dial/glass_shape.gd`) with a metal cuff on each rim for the port.
+`glass_body.gdshader` follows a look through them: bent at the front, past the notes at their depth,
+bent again at the back, then into the world. There is no ink on it and there are no arrows. Before a
+turn, light gathers on the rim where the port goes next, and it is full when the turn ends. Mistakes
+cloud the glass; the score itself only shows in the pause and at the end.
+
+It is lit by the world's own Light3D nodes: lights beside and behind it (z -3 to 0) make its edges
+glow, lights in front run over its face. Each port has a SpotLight3D that shines into the world.
 
 ## Tests
 
@@ -83,7 +95,6 @@ pip install numpy numba scipy scikit-image shapely OpenEXR fast-simplification p
 python tools/build_rocks.py
 python tools/build_textures.py
 node tools/build_print.mjs <folder with the unpacked @fontsource packages>
-node tools/build_play_print.mjs
 python tools/build_strikes.py
 ```
 

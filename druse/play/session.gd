@@ -47,6 +47,15 @@ func _init(new_chart: Chart, new_controls: Controls, both_decks := true) -> void
 		_auto = AutoControls.new(chart)
 
 
+## Starts later in the song, as if everything before had been played.
+func skip_to(new_beat: float) -> void:
+	for strike in chart.strikes:
+		if strike.beat < new_beat:
+			strikes[strike] = Line.CAUGHT
+	beat = new_beat
+	_marked_until = floorf(maxf(beat, 0.0) * 2.0)
+
+
 func update(new_beat: float, delta: float) -> void:
 	var before := beat
 	beat = maxf(new_beat, beat)

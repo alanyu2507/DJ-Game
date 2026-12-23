@@ -15,6 +15,9 @@ extends Node3D
 
 ## How much the graphics card can take: 0 low, 1 medium, 2 high.
 var detail := 2
+## 0 while the world is as bright as its palette was chosen for, 1 when it is dark. Words
+## outside the dial follow it.
+var night := 0.0
 
 
 ## Called at the start and whenever the window changes shape.
