@@ -52,7 +52,8 @@ func _test_chart(chart: Chart, pace: String) -> void:
 	if chart.track and ResourceLoader.exists(chart.track): # the song itself is not in the repository
 		var stream: AudioStream = load(chart.track)
 		_check(stream.get_length() >= chart.to_seconds(chart.length), "%s: the song is as long as its chart" % pace)
-	_check(absf(chart.to_beats(chart.to_seconds(33.5)) - 33.5) < 1e-6, "beats and seconds agree")
+	for beat in [33.5, 305.0, 307.9, 320.0]: # Rockabye waits in bar 76
+		_check(absf(chart.to_beats(chart.to_seconds(beat)) - beat) < 1e-6, "%s: beats and seconds agree at %.1f" % [pace, beat])
 
 
 func _test_world(level: LevelList.Entry) -> void:

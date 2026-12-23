@@ -46,6 +46,8 @@ var lead_in := 0.0
 ## The song's file if the level is one song, else "".
 var track := ""
 var stem_names := STEM_NAMES
+## Bars in which the song waits: { bar, seconds }, in order.
+var holds: Array = []
 ## Per deck: { song, artist, stems: { name: path }, start: { wheel, slider, knob } }
 var decks: Array = []
 var moves: Array[Move] = []
@@ -79,6 +81,7 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 	chart.lead_in = data.get("lead_in", 0.0)
 	chart.decks = data.decks
 	chart.track = data.get("track", "")
+	chart.holds = data.get("holds", [])
 	if data.has("stem_names"):
 		chart.stem_names = Array(data.stem_names, TYPE_STRING, "", null)
 	chart.drops.assign(data.get("drops", []))
@@ -225,12 +228,22 @@ func level(deck: int, stem: int, beat: float) -> float:
 	return lerpf(line[int(at)], line[int(at) + 1], at - floorf(at)) / 99.0
 
 
-func to_beats(seconds: float) -> float:
-	return seconds * bpm / 60.0 - lead_in
+func to_beats(at: float) -> float:
+	var beat := at * bpm / 60.0 - lead_in
+	for hold in holds: # sorted; that bar simply lasts longer
+		var first: float = hold.bar * BEATS_PER_BAR
+		if beat <= first:
+			break
+		var longer := BEATS_PER_BAR + float(hold.seconds) * bpm / 60.0
+		beat = minf(beat, first + (beat - first) * BEATS_PER_BAR / longer) if beat < first + longer else beat - longer + BEATS_PER_BAR
+	return beat
 
 
 func to_seconds(beat: float) -> float:
-	return (beat + lead_in) * 60.0 / bpm
+	var at := (beat + lead_in) * 60.0 / bpm
+	for hold in holds:
+		at += float(hold.seconds) * clampf(beat / BEATS_PER_BAR - hold.bar, 0.0, 1.0)
+	return at
 
 
 ## Length of a number of beats.

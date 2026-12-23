@@ -3,8 +3,9 @@
     python tools/build_stems.py --vocals SONG.wav MODEL_DIR STEMS
     python tools/build_song.py tools/songs/NAME.json SONG.wav STEMS
 
-The song sheet NAME.json is written by hand: title, tempo, where the first bar starts, and
-the sections with the parts each hand follows. This script listens to the stems and writes:
+The song sheet NAME.json is written by hand: title, tempo, where the first bar starts, bars
+in which the song waits ("holds": that bar lasts so many seconds longer), and the sections
+with the parts each hand follows. This script listens to the stems and writes:
 
     play/levels/songs/NAME.ogg     the song, with some silence in front (not in the repository)
     play/levels/NAME.json          moves and strikes for each pace
@@ -34,14 +35,14 @@ CENTER = {"bass": 0.125, "drums": 0.375, "chords": 0.625, "air": 0.875}
 VOICE = "air"
 WORDS = {"bass": "bass", "drums": "drums", "chords": "chords", "air": "voice"}
 
-# Per pace. every: beats between moves (the hands take turns). wheel, knob: beats a move takes.
+# Per pace. every: beats between moves (the hands take turns); calm: the same in quiet sections. wheel, knob: beats a move takes.
 # apart: least beats between two strikes of a hand. between: the same for one hand after the
 # other. fine: places per beat strikes may use. notes: strikes per bar and hand in a full section.
 # rest: beats free of strikes next to a hand's own move.
 PACES = [
-    dict(every=8, wheel=3.0, knob=2.0, apart=1.0, between=1.0, fine=1, notes=2.0, rest=1.0),
-    dict(every=4, wheel=2.0, knob=1.5, apart=0.5, between=0.5, fine=2, notes=3.0, rest=0.5),
-    dict(every=4, wheel=1.5, knob=1.0, apart=0.5, between=0.25, fine=4, notes=4.5, rest=0.25),
+    dict(every=8, calm=8, wheel=3.0, knob=2.0, apart=1.0, between=1.0, fine=1, notes=2.0, rest=1.0),
+    dict(every=4, calm=4, wheel=2.0, knob=1.5, apart=0.5, between=0.5, fine=2, notes=3.0, rest=0.5),
+    dict(every=2, calm=4, wheel=1.5, knob=1.0, apart=0.5, between=0.25, fine=4, notes=4.5, rest=0.25),
 ]
 
 
@@ -72,15 +73,23 @@ def on_grid(rise, beat, count, tolerance=0.055):
     return strength / max(np.percentile(strength, 97), 1e-6), off
 
 
+def heard(path, first, pad, count, sheet):
+    """One stem on an even grid: `pad` samples before the first bar, without what a hold adds."""
+    wave = soundfile.read(path, dtype="float32", always_2d=True)[0].mean(axis=1)
+    wave = wave[first - pad:] if first >= pad else np.pad(wave, (pad - first, 0))
+    bar = 240 / sheet["bpm"] * RATE
+    for hold in sheet.get("holds", []):
+        end = pad + round((hold["bar"] + 1) * bar)
+        wave = np.delete(wave, slice(end, end + round(hold["seconds"] * RATE)))
+    return np.pad(wave, (0, max(count - len(wave), 0)))[:count]
+
+
 class Song:
     def __init__(self, sheet, stems, start, count):
         """start: sample at which beat 0 lies in the stems. count: beats of the level."""
         self.beat = 60 / sheet["bpm"] * RATE
         self.beats = count
-        waves = {}
-        for stem in STEMS:
-            wave = soundfile.read(stems / f"{stem}.flac", dtype="float32", always_2d=True)[0].mean(axis=1)
-            waves[stem] = wave[start:] if start >= 0 else np.pad(wave, (-start, 0))
+        waves = {stem: heard(stems / f"{stem}.flac", start, 0, round(count * self.beat), sheet) for stem in STEMS}
         places = count * GRID
         kick, self.kick_off = on_grid(onsets(waves["drums"], 30, 150, 2048), self.beat, places)
         snare, self.snare_off = on_grid(onsets(waves["drums"], 300, 9000), self.beat, places)
@@ -129,7 +138,6 @@ def write_moves(song, sections, pace):
     hands = [Hand(deck, sections[0]["hands"][deck][0]) for deck in (0, 1)]
     for hand in hands:
         hand.parts.append((0, hand.stem))
-    half = rules["every"] / (2 if pace == 2 else 1)
     beat, who = 4.0, 0
     while beat < song.beats - 4:
         section = section_at(sections, beat)
@@ -138,8 +146,9 @@ def write_moves(song, sections, pace):
             step(song, sections, section, hand, beat, rules, fresh, pace)
         if not fresh:
             who = 1 - who
-        beat += half if pace == 2 else rules["every"] / 2 if pace == 1 else 4
-        beat = min([s["bar"] * 4 for s in sections if beat - half < s["bar"] * 4 < beat] + [beat])
+        before = beat
+        beat += rules["every"] if section.get("notes", 1.0) >= 1 else rules["calm"]
+        beat = min([s["bar"] * 4 for s in sections if before < s["bar"] * 4 < beat] + [beat])
     return hands
 
 
@@ -179,6 +188,8 @@ def step(song, sections, section, hand, beat, rules, fresh, pace):
         elif kind == "knob" and beat - rules["knob"] >= last:
             steps = [1, section.get("knob", 2)] if pace < 2 else [1, 2, 1, 0]
             to = steps[(steps.index(hand.knob) + 1) % len(steps)] if hand.knob in steps else 1
+            if to == hand.knob:
+                continue
             hand.move("knob", to, beat, rules["knob"], ["Narrow the lines", "Lines to the middle", "Widen the lines"][to])
             hand.knob = to
             return
@@ -250,6 +261,7 @@ def main():
     sheet, name = json.loads(sheet_path.read_text()), sheet_path.stem
     beat = 60 / sheet["bpm"] * RATE
     first = round(sheet["first_beat"] * RATE)
+    held = sum(hold["seconds"] for hold in sheet.get("holds", []))
     lead = int(np.ceil(max(LEAD, first / beat + 0.5)))
     pad = round(lead * beat) - first
     wave, rate = soundfile.read(audio, dtype="float32", always_2d=True)
@@ -257,7 +269,7 @@ def main():
     out = ROOT / "play/levels/songs"
     out.mkdir(exist_ok=True)
     whole = np.concatenate([np.zeros((pad, 2), np.float32), wave * 10 ** (sheet.get("gain_db", 0) / 20)])
-    needed = round((lead + sheet["bars"] * 4 + 4) * beat)
+    needed = round((lead + sheet["bars"] * 4 + 4) * beat + held * RATE)
     if len(whole) < needed:
         whole = np.pad(whole, ((0, needed - len(whole)), (0, 0)))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "6",
@@ -275,6 +287,7 @@ def main():
     info = dict(song=sheet["title"], artist=sheet["artist"])
     chart = dict(name=sheet["name"], order=sheet["order"], world=sheet["world"], bpm=sheet["bpm"], bars=sheet["bars"], lead_in=lead,
                  track=f"res://play/levels/songs/{name}.ogg", stem_names=["Bass", "Drums", "Chords", "Voice"],
+                 holds=sheet.get("holds", []),
                  drops=[s["bar"] * 4 for s in sections if s.get("drop")],
                  decks=[dict(info, start=dict(wheel=CENTER[sections[0]["hands"][deck][0]], slider=0.25, knob=1)) for deck in (0, 1)],
                  paces=paces)
@@ -283,8 +296,7 @@ def main():
 
     levels, struck = {}, {}
     for stem in STEMS:
-        mono = soundfile.read(stems / f"{stem}.flac", dtype="float32", always_2d=True)[0].mean(axis=1)
-        mono = np.pad(mono, (pad, max(needed - pad - len(mono), 0)))
+        mono = heard(stems / f"{stem}.flac", first, round(lead * beat), needed, sheet)
         levels[stem] = loudness(mono, beat / LEVEL_RATE, (lead + sheet["bars"] * 4 + 1) * LEVEL_RATE).tolist()
         struck[stem] = [at - lead for at in hits(mono, beat, (lead + sheet["bars"] * 4) * 2, stem == "drums") if at >= lead]
     (ROOT / f"play/levels/{name}.music.json").write_text(json.dumps(dict(level_rate=LEVEL_RATE, levels=[levels], hits=[struck]), separators=(",", ":")) + "\n")

@@ -1,0 +1,34 @@
+{
+ "title": "Rockabye",
+ "artist": "Clean Bandit ft. Sean Paul & Anne-Marie",
+ "name": "Rockabye",
+ "order": 10,
+ "world": "res://worlds/coral/coral_world.tscn",
+ "bpm": 101.992,
+ "first_beat": 0.112,
+ "bars": 102,
+ "gain_db": -1.5,
+ "holds": [
+  {
+   "bar": 76,
+   "seconds": 0.473
+  }
+ ],
+ "sections": [
+  {"bar": 0, "name": "Intro", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0.6, "knob": 2},
+  {"bar": 8, "name": "Verse", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0.7, "knob": 0},
+  {"bar": 16, "name": "Beat", "hands": [["drums", "bass"], ["air"]], "open": 0.3, "notes": 0.9, "knob": 2, "drop": true},
+  {"bar": 24, "name": "Lullaby", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0.8, "knob": 0},
+  {"bar": 32, "name": "Chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.45, "notes": 1.1, "knob": 2, "drop": true},
+  {"bar": 36, "name": "Verse", "hands": [["bass", "drums"], ["air"]], "open": 0.25, "notes": 0.9, "knob": 1},
+  {"bar": 44, "name": "Build", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.3, "notes": 1, "knob": 2},
+  {"bar": 56, "name": "Lullaby", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0.8, "knob": 0},
+  {"bar": 64, "name": "Chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.45, "notes": 1.15, "knob": 2, "drop": true},
+  {"bar": 72, "name": "Break", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0.6, "knob": 0},
+  {"bar": 76, "name": "Hold", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0, "knob": 0},
+  {"bar": 77, "name": "Bridge", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0.8, "knob": 2},
+  {"bar": 85, "name": "Last chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.45, "notes": 1.2, "knob": 2, "drop": true},
+  {"bar": 93, "name": "Last chorus", "hands": [["bass", "drums"], ["chords", "air"]], "open": 0.5, "notes": 1.2, "knob": 2},
+  {"bar": 101, "name": "End", "hands": [["chords"], ["chords"]], "open": 0.25, "notes": 0.3, "knob": 1}
+ ]
+}

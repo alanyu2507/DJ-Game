@@ -1,0 +1,25 @@
+{
+ "title": "I'm a Mess",
+ "artist": "Bebe Rexha",
+ "name": "A Mess",
+ "order": 12,
+ "world": "res://worlds/ink/ink_world.tscn",
+ "bpm": 97,
+ "first_beat": 0.114,
+ "bars": 74,
+ "gain_db": -1,
+ "sections": [
+  {"bar": 0, "name": "Intro", "hands": [["chords"], ["chords"]], "open": 0.25, "notes": 0.5, "knob": 1},
+  {"bar": 2, "name": "Verse", "hands": [["drums", "chords"], ["air"]], "open": 0.25, "notes": 0.8, "knob": 0},
+  {"bar": 10, "name": "Pre-chorus", "hands": [["bass"], ["air"]], "open": 0.25, "notes": 0.8, "knob": 2},
+  {"bar": 18, "name": "Chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.4, "notes": 1.1, "knob": 2, "drop": true},
+  {"bar": 26, "name": "Hook", "hands": [["bass", "drums"], ["chords", "air"]], "open": 0.45, "notes": 1.15, "knob": 2},
+  {"bar": 30, "name": "Verse", "hands": [["drums", "bass"], ["air"]], "open": 0.25, "notes": 0.9, "knob": 0},
+  {"bar": 38, "name": "Pre-chorus", "hands": [["bass"], ["air"]], "open": 0.25, "notes": 0.8, "knob": 2},
+  {"bar": 46, "name": "Chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.4, "notes": 1.1, "knob": 2, "drop": true},
+  {"bar": 54, "name": "Hook", "hands": [["bass", "drums"], ["chords", "air"]], "open": 0.45, "notes": 1.15, "knob": 2},
+  {"bar": 58, "name": "Bridge", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0.7, "knob": 0},
+  {"bar": 62, "name": "Last chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.45, "notes": 1.2, "knob": 2, "drop": true},
+  {"bar": 70, "name": "Hook", "hands": [["bass", "drums"], ["chords", "air"]], "open": 0.5, "notes": 1.2, "knob": 2}
+ ]
+}
