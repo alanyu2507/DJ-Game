@@ -299,10 +299,14 @@ void fragment() {
 		float a = float(i) * GOLDEN;
 		float weight = exp(-r * r * 1.6);
 		vec2 o = vec2(cos(a), sin(a)) * r * blur * 1.7;
-		color += min(textureLod(screen, SCREEN_UV + (o + shift) * to_screen, lod).rgb, vec3(1.6)) * weight;
+		vec3 seen = textureLod(screen, SCREEN_UV + (o + shift) * to_screen, lod).rgb;
+		if (any(isnan(seen)) || any(isinf(seen))) {
+			continue; // one broken pixel in a world would blot the whole glass
+		}
+		color += clamp(seen, vec3(0.0), vec3(1.6)) * weight;
 		total += weight;
 	}
-	color = mix(color / total, milk, milk_amount[pane]);
+	color = mix(color / max(total, 0.001), milk, milk_amount[pane]);
 	color += (hash(floor(FRAGCOORD.xy)) - 0.5) * 0.012;
 	if (pane == 2) {
 		float up = step(0.0, p.y);
