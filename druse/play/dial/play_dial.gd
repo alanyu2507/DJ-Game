@@ -110,7 +110,7 @@ func show_game(playing: bool) -> void:
 
 ## Moves the glass. Called every frame, also in the menu.
 func rest(live: Live, delta: float) -> void:
-	_showing = move_toward(_showing, 1.0 if _playing else 0.0, delta * 2.5)
+	_showing = move_toward(_showing, (0.12 if live.paused else 1.0) if _playing else 0.0, delta * 2.5)
 	glass.set_shader_parameter("clock", live.clock)
 	glass.set_shader_parameter("play_alpha", _showing)
 	if not _playing:
