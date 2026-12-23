@@ -11,7 +11,6 @@ const ACID := Color(0.85, 1.0, 0.22)
 const SKY := Color(0.33, 0.62, 0.90)
 const TAPE := Color(0.90, 0.93, 0.95)
 const MONO := preload("res://stage/fonts/jetbrains-mono.woff2")
-const PART_NAMES: Array[String] = ["BASS", "DRUMS", "CHORDS", "AIR"]
 ## Places for black shapes, in dial radii from the middle of the outer strip: x, y, size.
 const SPOTS := [Vector3(0.02, 0.92, 0.17), Vector3(-0.18, -0.72, 0.13), Vector3(0.24, 0.36, 0.10), Vector3(0.10, -0.42, 0.15)]
 
@@ -96,7 +95,7 @@ func _draw_lock(i: int) -> void:
 	draw_line(spot, tip, Color(color, 0.7), _thin(), true)
 	draw_circle(tip, _unit * 0.007, color)
 	var side := 1.0 if deck == 0 else -1.0
-	var words := "%s %.2f" % [PART_NAMES[stem], heard]
+	var words := "%s %.2f" % [live.chart.stem_names[stem].to_upper(), heard]
 	var at := spot + Vector2(half + _unit * 0.02, _unit * 0.012)
 	if side > 0.0:
 		at = spot + Vector2(-half - _unit * 0.02 - words.length() * _unit * 0.0182, _unit * 0.012)
