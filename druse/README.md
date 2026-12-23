@@ -74,6 +74,8 @@ godot --headless --path druse -s tests/run_tests.gd
   subclass of `Controls`), `sound/` the live stem mixer, `dial/` the glass you play on, `session.gd` scoring.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
 - `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
+- `worlds/particles/`: threads, a wireframe and up to a million dots, for the level "Particles". `PROGRAM` in
+  `particle_world.gd` says which form the cloth takes from which beat; `motion.gdshaderinc` holds the forms.
 - `tools/`: builds the rock meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art
