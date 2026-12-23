@@ -1,18 +1,91 @@
-# Druse look test
+# Druse
 
-A real-time scene that tests how close Godot gets to the glass-and-mineral reference.
-No gameplay. It is its own Godot 4.8 project because it needs the Forward+ renderer
-and the DJ transition test uses Compatibility.
+A rhythm game where you mix two songs through a round glass dial. Each crystal is one
+stem of a song. It is its own Godot 4.8 project because it needs the Forward+ renderer.
 
-Import `druse/project.godot` and press F5. Tab hides the readout, Esc quits.
+Import `druse/project.godot` and press F5. `main.tscn` is the earlier look test, with no gameplay.
+
+## Play
+
+| Control | What it does | Left deck | Right deck | Keys left | Keys right |
+| --- | --- | --- | --- | --- | --- |
+| Wheel | Points the port at stems; it stays where you leave it | Left stick | Right stick | W S | I K |
+| Slider | How wide the port opens | L2 | R2 | A D | J L |
+| Knob | Low, medium, high: match the falling lines | D-pad left / right | Square / Circle | Q E | U O |
+| Strike | Hit the bright bars | L1 | R1 | F | H |
+
+In the menu L1 and R1 (Q and E) change the level. Create or G changes how much detail the
+background has (low, medium, high). Cross or Enter plays, Triangle or T lets the game play, Options or Space pauses, and
+Circle or Backspace leaves from the pause. Tab shows the frame rate.
 
 The scene is drawn larger than the window when the graphics card has time to spare, then
 shrunk (`stage/sharpness.gd`). Keys 1 to 4 fix that at 1x, 1.25x, 1.5x or 2x; 0 is automatic.
 
+## How a level works
+
+A level is a DJ mix of real songs. `play/levels/NAME.json` holds the moves and strikes,
+written by hand. The same moves draw the dial, set the sound and score the player. Falling
+lines and crystal light come from the songs themselves (`NAME.music.json`, measured by
+`tools/build_level.py`). `play/chart/chart_rules.gd` holds the design rules and the tests enforce them:
+
+- At most two things change at once. A strike counts only at its own instant.
+- A deck's wheel and knob never move together, because one thumb works both.
+- A deck never opens onto a stem that is silent in the song.
+
+A new level: split both songs with `tools/build_stems.py`, write the chart, then run
+`tools/build_level.py`. Both songs must share a tempo; stretch one first if needed:
+`ffmpeg -i in.flac -af rubberband=tempo=1.0416667 out.flac` took "aestate" from 120 to 125 BPM.
+
+## Making a level
+
+Drop two things in; no shared file changes and the menu finds the level by itself.
+
+1. `play/levels/NAME.json`, as above, plus `"name"` (one short word for the menu), `"order"` (place in
+   the menu), `"world"` (its scene) and `"drops"` (beats on which the full beat comes in).
+2. `worlds/NAME/`, a scene whose root extends `World` (`play/world.gd`). Override what you need:
+   `arrange(camera)` on resize, `pose(live, delta)` every frame, `on_strike(deck, hit)`,
+   `on_line(deck, caught)`, `use_detail()` for the `detail` setting (0 to 2).
+
+`live` (`play/live.gd`) is what is happening right now: `beat`, `kick`, `build`, `drop`, `energy` (what
+you hear of each stem), `loud` (what the song plays), `ports`, `knobs`, flashes for hits and
+misses, `since_hit(deck, stem)`. `live.feed(material)` hands the usual ones to a shader.
+
+Set on the world's root in the inspector:
+
+- `palette` (`play/palette.gd`): colors of the glass, the light in it and the words outside it. The
+  defaults are the crystal world's. On a dark world make `outside_text` light and `pale` dark. Set
+  `night` (0 to 1) when the world darkens, and the words follow.
+- `environment`: switches the studio's light, sky and paper backdrop off and uses this. Bring
+  your own lights and background; don't add a WorldEnvironment node.
+
+The dial's glass shows what was drawn in the opaque pass. Transparent and additive things are missing
+from it. A shader with `depth_draw_never` counts as transparent too. If they matter, draw the world into a SubViewport and show that on an opaque sheet behind
+the dial, which also makes feedback trails possible.
+
+## The dial
+
+Three solid pieces of glass (`play/dial/glass_shape.gd`) with a metal cuff on each rim for the port.
+`glass_body.gdshader` follows a look through them: bent at the front, past the notes at their depth,
+bent again at the back, then into the world. There is no ink on it and there are no arrows. Before a
+turn, light gathers on the rim where the port goes next, and it is full when the turn ends. Mistakes
+cloud the glass; the score itself only shows in the pause and at the end.
+
+It is lit by the world's own Light3D nodes: lights beside and behind it (z -3 to 0) make its edges
+glow, lights in front run over its face. Each port has a SpotLight3D that shines into the world.
+
+## Tests
+
+```
+godot --headless --path druse --import
+godot --headless --path druse -s tests/run_tests.gd
+```
+
 ## Layout
 
+- `play/`: the game. `world.gd`, `live.gd`, `palette.gd` are what a level's world builds on. `chart/` level data and rules, `controls/` input (a new controller is a new
+  subclass of `Controls`), `sound/` the live stem mixer, `dial/` the glass you play on, `session.gd` scoring.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
-- `worlds/crystal/`: the amethyst scenery only. Another world needs `arrange(camera, tall)`, `pose(time)` and `tags()`.
+- `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
 - `tools/`: builds the rock meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art
@@ -22,6 +95,7 @@ pip install numpy numba scipy scikit-image shapely OpenEXR fast-simplification p
 python tools/build_rocks.py
 python tools/build_textures.py
 node tools/build_print.mjs <folder with the unpacked @fontsource packages>
+python tools/build_strikes.py
 ```
 
 The pane outlines live in `panes()` in `build_textures.py`; the print in `build_print.mjs` follows them.
@@ -29,10 +103,13 @@ The pane outlines live in `panes()` in `build_textures.py`; the print in `build_
 ## Render stills
 
 ```
-godot --path druse -- --shot=out.png --size=1920x1080 --at=3
+godot --path druse -- --shot=out.png --size=1920x1080 --beat=40,157     # the game, at these beats
+godot --path druse -- --level=NAME --shot=out.png --beat=40 --warm     # another level; --warm draws frames first, for trails
+godot --path druse main.tscn -- --shot=out.png --size=1920x1080 --at=3  # the look test
 ```
 
 ## Licences
 
 Meshes and textures are generated by the scripts here. The fonts in `stage/fonts`
-(Bodoni Moda, JetBrains Mono) are under the SIL Open Font License, included beside them. The dial print also uses Chakra Petch (same licence).
+(Bodoni Moda, JetBrains Mono) and `play/dial/` (Chakra Petch) are under the SIL Open Font
+License, included beside them. The songs are listed in `play/levels/audio/LICENSES.md`.

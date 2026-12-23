@@ -1,0 +1,257 @@
+class_name PlayDial
+extends Node3D
+## The dial as three solid pieces of glass, a half for each deck and a bar between them,
+## with a cuff on each rim for the port. Turns the state of a session into the light that
+## glass_body.gdshader shows inside them, and moves the pieces with the hands.
+
+const MAX_BLOCKS := 16
+const MAX_MARKS := 16
+const MAX_LINES := 32
+const BEATS_SHOWN := 8.0
+## Blocks appear at INNER and reach the port at OUTER, in dial radii.
+const INNER := 0.30
+const OUTER := 0.86
+## Falling lines
+const LANE_X := 0.088
+const LANE_TOP := 0.93
+const LANE_LAND := -0.70
+const LANE_BEATS := 4.0
+const KNOB_WIDTHS: Array[float] = [0.05, 0.10, 0.155]
+## Beats before a move in which light gathers where the port goes next.
+const FORESIGHT := 4.0
+## The halves stand open towards the player like an altarpiece, in degrees.
+const OPEN := 9.0
+const PIVOT := 0.21
+
+@export var glass: ShaderMaterial
+@export var cuff_metal: ShaderMaterial
+
+var _catchers := Vector2(KNOB_WIDTHS[1], KNOB_WIDTHS[1])
+var _caught := Vector2.ZERO
+var _sparks := Vector2.ZERO
+var _match := Vector2.ONE
+var _strength := Vector2.ZERO
+var _cloud := 0.0
+var _showing := 0.0
+var _playing := false
+var _halves: Array[MeshInstance3D] = []
+var _bar: MeshInstance3D
+var _cuffs: Array[MeshInstance3D] = []
+var _lamps: Array[SpotLight3D] = []
+## How each half is turned by the hands, and how fast: x tips it, y opens it, z rolls it.
+var _lean: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _speed: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _wheels := Vector2.ZERO
+var _colors := Palette.new()
+
+
+func _ready() -> void:
+	for piece in [GlassShape.Piece.LEFT, GlassShape.Piece.RIGHT, GlassShape.Piece.BAR]:
+		var body := MeshInstance3D.new()
+		body.mesh = GlassShape.slab(piece)
+		body.material_override = glass
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.set_instance_shader_parameter("piece", piece)
+		add_child(body)
+		if piece == GlassShape.Piece.BAR:
+			_bar = body
+		else:
+			_halves.append(body)
+	var sleeve := GlassShape.cuff()
+	for deck in 2:
+		var cuff := MeshInstance3D.new()
+		cuff.mesh = sleeve
+		cuff.material_override = cuff_metal.duplicate()
+		cuff.material_override.set_shader_parameter("side", deck * 2.0 - 1.0)
+		cuff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cuff.custom_aabb = AABB(Vector3(-1.2, -1.2, -0.3), Vector3(2.4, 2.4, 0.6))
+		_halves[deck].add_child(cuff)
+		_cuffs.append(cuff)
+		var lamp := SpotLight3D.new()
+		lamp.spot_range = 5.0
+		lamp.spot_attenuation = 0.8
+		lamp.spot_angle_attenuation = 0.7
+		add_child(lamp)
+		_lamps.append(lamp)
+	show_game(false)
+
+
+func paint(palette: Palette) -> void:
+	_colors = palette
+	palette.paint_dial(glass)
+	for cuff in _cuffs:
+		palette.paint_cuff(cuff.material_override)
+
+
+func spark(deck: int) -> void:
+	_sparks[deck] = 1.0
+
+
+## Point on the dial for a rim position and radius.
+static func on_rim(deck: int, at: float, radius: float) -> Vector2:
+	var angle := deg_to_rad(PlayerControls.RIM_FROM + PlayerControls.RIM_SPAN * at)
+	return Vector2(sin(angle) * (1.0 if deck == 1 else -1.0), -cos(angle)) * radius
+
+
+static func radius_at(beats_away: float) -> float:
+	return OUTER - (OUTER - INNER) * clampf(beats_away / BEATS_SHOWN, 0.0, 1.0)
+
+
+## Empties the glass for the menu, or brings the game back.
+func show_game(playing: bool) -> void:
+	_playing = playing
+	for deck in 2:
+		_cuffs[deck].visible = playing
+		_lamps[deck].visible = playing
+	_sparks = Vector2.ZERO
+	_caught = Vector2.ZERO
+	_cloud = 0.0
+
+
+## Moves the glass. Called every frame, also in the menu.
+func rest(live: Live, delta: float) -> void:
+	_showing = move_toward(_showing, (0.12 if live.paused else 1.0) if _playing else 0.0, delta * 2.5)
+	glass.set_shader_parameter("clock", live.clock)
+	glass.set_shader_parameter("play_alpha", _showing)
+	if not _playing:
+		var breath := PackedFloat32Array()
+		for i in 8:
+			breath.append(0.30 + 0.25 * sin(live.clock * 0.7 - i % 4 * 0.9 + i / 4 * 1.5))
+		glass.set_shader_parameter("energy", breath)
+		glass.set_shader_parameter("cloud", 0.0)
+	for deck in 2:
+		var side := deck * 2.0 - 1.0
+		var pull := Vector3.ZERO
+		if live.session:
+			var hand := live.session.controls.decks[deck]
+			# Turning the wheel tips the half after it, and a kick makes it nod.
+			pull = Vector3((0.5 - hand.wheel) * 7.0, live.kick * 0.9, (hand.wheel - _wheels[deck]) * 90.0 * side)
+			_wheels[deck] = hand.wheel
+		pull += Vector3(sin(live.clock * 0.41 + deck), sin(live.clock * 0.33 + deck * 2.0), 0.0) * 1.1
+		var step := minf(delta, 0.05)
+		_speed[deck] += ((pull - _lean[deck]) * 60.0 - _speed[deck] * 9.0) * step
+		_lean[deck] += _speed[deck] * step
+		var lean := _lean[deck]
+		var turned := Basis.from_euler(Vector3(deg_to_rad(lean.x), deg_to_rad(-side * (OPEN + lean.y)), deg_to_rad(clampf(lean.z, -3.0, 3.0))))
+		var pivot := Vector3(PIVOT * side, 0.0, 0.0)
+		_halves[deck].transform = Transform3D(turned, pivot - turned * pivot)
+	_bar.rotation_degrees.y = sin(live.clock * 0.29) * 3.0
+
+
+## energy: what is heard of each stem, left bass to air, then right.
+func show_session(session: Session, energy: PackedFloat32Array, delta: float) -> void:
+	_draw_mix(session)
+	_draw_lines(session)
+	_draw_hands(session, energy, delta)
+
+
+func _draw_mix(session: Session) -> void:
+	var chart := session.chart
+	var now := session.beat
+	var far := now + BEATS_SHOWN
+	var blocks := PackedVector4Array()
+	var strikes := PackedVector4Array()
+	var nexts := PackedVector4Array()
+	for deck in 2:
+		var side := deck * 2.0
+		var gaps := chart.gaps(deck)
+		for i in gaps.size() + 1:
+			var near := maxf(gaps[i - 1].end if i > 0 else -INF, now)
+			var end := minf(gaps[i].start if i < gaps.size() else chart.length, far)
+			if end - near < 0.01:
+				continue
+			var open := chart.opening(deck, (near + end) * 0.5)
+			if open.y - open.x > 0.02:
+				blocks.append(Vector4(open.x + side, open.y + side, radius_at(end - now), radius_at(near - now)))
+		nexts.append(_next_place(chart, deck, now))
+		for strike in chart.strikes:
+			var state: int = session.strikes.get(strike, Session.Line.WAITING)
+			if strike.deck != deck or state == Session.Line.CAUGHT or strike.beat >= far or strike.beat < now - 0.5:
+				continue
+			var open := chart.opening(deck, strike.beat)
+			strikes.append(Vector4(open.x + side, open.y + side, radius_at(strike.beat - now),
+				0.3 if state == Session.Line.MISSED else clampf((far - strike.beat) * 2.0, 0.0, 1.0)))
+	_send("block", blocks, MAX_BLOCKS)
+	_send("strike", strikes, MAX_MARKS)
+	glass.set_shader_parameter("nexts", nexts)
+
+
+## Where the port goes in the coming move: from, to, brightness, and how much of the move
+## is over. The light on the rim fills from its middle and is full when the move ends.
+func _next_place(chart: Chart, deck: int, now: float) -> Vector4:
+	for gap: Chart.Gap in chart.gaps(deck):
+		if now >= gap.end + 0.5:
+			continue
+		if now < gap.start - FORESIGHT:
+			break
+		var open := chart.opening(deck, gap.end)
+		var middle := (open.x + open.y) * 0.5
+		var half := maxf((open.y - open.x) * 0.5, 0.012)
+		var shown := smoothstep(gap.start - FORESIGHT, gap.start - FORESIGHT * 0.4, now) * smoothstep(gap.end + 0.5, gap.end, now)
+		return Vector4(middle - half, middle + half, shown, clampf(inverse_lerp(gap.start, gap.end, now), 0.0, 1.0))
+	return Vector4.ZERO
+
+
+func _draw_lines(session: Session) -> void:
+	var now := session.beat
+	var falling := PackedVector4Array()
+	for deck in 2:
+		var x := LANE_X * (1.0 if deck == 1 else -1.0)
+		for at in session.chart.lines(deck, now - 0.9, now + LANE_BEATS + 0.2):
+			var state: int = session.lines[deck].get(at, Session.Line.WAITING)
+			var late := now - at
+			if state == Session.Line.CAUGHT:
+				_caught[deck] = maxf(_caught[deck], 1.0 - late * 2.0)
+				continue
+			var thickness := 1.5 if is_zero_approx(fposmod(at, Chart.BEATS_PER_BAR)) else 1.0
+			if state == Session.Line.MISSED:
+				thickness = -clampf(1.0 - late, 0.01, 1.0)
+			var y := LANE_LAND - late * (LANE_TOP - LANE_LAND) / LANE_BEATS
+			falling.append(Vector4(x, y, KNOB_WIDTHS[session.chart.knob_at(deck, at)], thickness))
+	_send("falling", falling, MAX_LINES)
+
+
+func _draw_hands(session: Session, energy: PackedFloat32Array, delta: float) -> void:
+	var ports: Array[Vector2] = []
+	_strength = Vector2.ZERO
+	for deck in 2:
+		var hand := session.controls.decks[deck]
+		ports.append(Chart.span(hand.wheel, hand.slider))
+		var fits := session.overlap(deck)
+		var good := 1.0 if fits < 0.0 or fits > 0.5 or session.chart.in_gap(deck, session.beat) else 0.0
+		_match[deck] = lerpf(_match[deck], good, 1.0 - exp(-18.0 * delta))
+		_catchers[deck] = lerpf(_catchers[deck], KNOB_WIDTHS[hand.knob], 1.0 - exp(-30.0 * delta))
+		for stem in 4:
+			_strength[deck] = maxf(_strength[deck], energy[deck * 4 + stem])
+	# Mistakes cloud the glass, and playing well clears it again.
+	_cloud = lerpf(_cloud, clampf((0.92 - session.purity()) * 1.1, 0.0, 0.5), 1.0 - exp(-1.5 * delta))
+	for pair in [["beat", session.beat], ["catchers", _catchers], ["caught", _caught], ["sparks", _sparks],
+			["energy", energy], ["cloud", _cloud]]:
+		glass.set_shader_parameter(pair[0], pair[1])
+	for deck in 2:
+		var metal := _cuffs[deck].material_override as ShaderMaterial
+		for pair in [["port", ports[deck]], ["fits", _match[deck]], ["power", _strength[deck]], ["spark", _sparks[deck]]]:
+			metal.set_shader_parameter(pair[0], pair[1])
+		_aim_lamp(deck, ports[deck])
+	_sparks *= exp(-3.5 * delta)
+	_caught *= exp(-7.0 * delta)
+
+
+## Real light from the port, thrown outwards and back into the world.
+func _aim_lamp(deck: int, port: Vector2) -> void:
+	var middle := (port.x + port.y) * 0.5
+	var out := on_rim(deck, middle, 1.0)
+	var lamp := _lamps[deck]
+	lamp.position = Vector3(out.x, out.y, 0.0) * 0.75
+	lamp.look_at_from_position(lamp.position, lamp.position + Vector3(out.x, out.y, -0.75))
+	lamp.spot_angle = clampf((port.y - port.x) * 60.0 + 12.0, 12.0, 70.0)
+	lamp.light_color = _colors.beam.lerp(_colors.beam_strike, _sparks[deck])
+	lamp.light_energy = (2.2 * _strength[deck] + 4.0 * _sparks[deck]) * minf((port.y - port.x) * 12.0, 1.0) * _colors.beam_strength
+
+
+## Fills a fixed-size shader array and its count.
+func _send(kind: String, values: PackedVector4Array, room: int) -> void:
+	var count := mini(values.size(), room)
+	values.resize(room)
+	glass.set_shader_parameter("falling" if kind == "falling" else kind + "s", values)
+	glass.set_shader_parameter(kind + "_count", count)
