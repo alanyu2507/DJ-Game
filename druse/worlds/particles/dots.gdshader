@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled, cull_disabled;
 
 #include "motion.gdshaderinc"
+#include "../../stage/light_rig.gdshaderinc"
 
 uniform float brightness = 1.0;
 uniform float drop = 0.0;
@@ -80,10 +81,13 @@ void vertex() {
 	level *= mix(1.0, 0.25 + 2.2 * pow(q.y, 5.0), loose);
 	float edge = smoothstep(0.0, 0.05, u) * smoothstep(1.0, 0.93, u);
 	float near = smoothstep(0.7, 2.2, distance_);
-	float haze = exp(-max(distance_ - 6.0, 0.0) * 0.085);
+	float mist = exp(-max(distance_ - 6.0, 0.0) * 0.085);
 	// The cloth itself is threads until it loosens, so its dots start faint.
 	float cover = mix(0.50, 1.0, loose);
-	tint *= brightness * share * level * dim * edge * near * haze * cover;
+	// In the dark between the beams dots are faint; a beam wakes every dot it passes through.
+	vec3 shone = rig_in(p);
+	tint = tint * mix(0.16, 0.10, loose) + shone * (0.6 + 0.5 * tint) * (1.6 + 1.6 * loose);
+	tint *= brightness * share * level * dim * edge * near * mist * cover;
 	if (dot(tint, vec3(1.0)) < 0.003) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	}

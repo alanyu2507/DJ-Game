@@ -8,6 +8,7 @@
 [ext_resource type="Shader" path="res://worlds/ink/bleed.gdshader" id="6"]
 [ext_resource type="Shader" path="res://worlds/ink/ink.gdshader" id="7"]
 [ext_resource type="Script" path="res://worlds/ink/marks.gd" id="8"]
+[ext_resource type="Script" path="res://stage/light_rig.gd" id="30"]
 
 [sub_resource type="Resource" id="palette"]
 script = ExtResource("2")
@@ -150,3 +151,15 @@ material_override = SubResource("sheet")
 cast_shadow = 0
 extra_cull_margin = 16384.0
 mesh = SubResource("quad")
+
+[node name="LightRig" type="Node3D" parent="."]
+script = ExtResource("30")
+places = Array[Vector3]([Vector3(0.7, 0.2, 1.3), Vector3(1.7, 1.5, 1), Vector3(1.6, -1.5, 1.1), Vector3(0.4, 1.8, 1.6)])
+fan_places = Array[Vector3]([Vector3(0.25, 0, -1.3), Vector3(2.9, 0.9, -1.2)])
+depth = -1.5
+past = -1.5
+tones = Array[Color]([Color(1, 0.2, 0.12, 1), Color(1, 0.12, 0.62, 1), Color(1, 0.75, 0.9, 1), Color(0.1, 0.16, 1, 1), Color(0.05, 0.55, 1, 1), Color(0.6, 1, 0.9, 1)])
+strike = Color(0.85, 1, 0.22, 1)
+lamp_energy = 4.0
+beam_share = 0.12
+shadows = Array[int]([])

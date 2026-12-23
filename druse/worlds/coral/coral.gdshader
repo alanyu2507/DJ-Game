@@ -5,6 +5,7 @@
 shader_type spatial;
 
 #include "scan.gdshaderinc"
+#include "../../stage/light_rig.gdshaderinc"
 
 instance uniform float grown = 1.0; // 0 bare rock .. 1 full size
 instance uniform float glow = 0.0; // loudness of the stem it belongs to
@@ -21,6 +22,19 @@ uniform vec3 water : source_color = vec3(0.006, 0.030, 0.140); // what far coral
 varying float far_along;
 varying float wave;
 varying vec3 own;
+varying vec3 world_at;
+
+uniform float day = 1.0; // light from the surface
+
+// The net of light that waves throw on the sea floor
+float caustics(vec2 p, float t) {
+	float net = 1.0;
+	for (int i = 0; i < 3; i++) {
+		p += vec2(sin(p.y * 1.9 + t + float(i)), cos(p.x * 2.1 - t * 0.8 + float(i) * 2.0)) * 0.55;
+		net *= 0.35 + abs(sin(p.x * 1.6 + p.y * 1.1 + float(i)));
+	}
+	return pow(clamp(1.25 - net, 0.0, 1.0), 4.0);
+}
 
 void vertex() {
 	vec3 inward = vec3(UV, UV2.x);
@@ -41,6 +55,7 @@ void vertex() {
 		world.z = -0.9 + 0.75 * (1.0 - exp(-(world.z + 0.9) / 0.75));
 		VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
 	}
+	world_at = world;
 }
 
 void fragment() {
@@ -96,7 +111,13 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.8;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	EMISSION = clamp(light_, 0.0, 4.0) * distance_dim + water * (1.0 - distance_dim);
+	// Waves above, seen on everything that faces up
+	float above = clamp((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.6 + 0.4, 0.0, 1.0);
+	light_ += flesh * vec3(0.6, 1.0, 1.05) * caustics(world_at.xy * 3.0 + world_at.z, clock * 0.8) * above * open * (0.25 + 0.75 * day);
+	vec3 ray = world_at - CAMERA_POSITION_WORLD;
+	float far = length(ray);
+	vec3 air = 1.0 - exp(-rig_air(CAMERA_POSITION_WORLD, ray / far, far, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
+	EMISSION = air + clamp(light_, 0.0, 4.0) * distance_dim * (0.35 + 0.65 * day) + water * (1.0 - distance_dim);
 }
 
 // Plain shading with a soft wet sheen. Always finite: one broken pixel here would be spread

@@ -3,13 +3,13 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled, fog_disabled, cull_disabled;
 
+#include "../../stage/light_rig.gdshaderinc"
+
 uniform sampler2D scene : filter_linear, repeat_disable;
 uniform sampler2D trails : filter_linear, repeat_disable;
 uniform float trail_amount = 0.5;
 uniform float energy[8];
-uniform float beat = 0.0;
 uniform float clock = 0.0;
-uniform float lasers = 0.0; // fans of light behind the dial, after a drop
 uniform float split = 0.0; // red and blue pulled apart, away from the dial
 uniform float gray = 0.5; // light in the air
 uniform float exposure = 1.0;
@@ -18,29 +18,6 @@ uniform vec2 slip = vec2(0.0); // per deck: bands of the picture knocked sideway
 
 float hash(vec2 p) {
 	return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
-}
-
-// Two fans of thin beams from behind the dial. Each beat they swing to new angles.
-vec3 fan(vec2 p, float pixel) {
-	float side = p.x < 0.0 ? -1.0 : 1.0;
-	vec2 q = vec2(abs(p.x), p.y) - vec2(0.12, 0.0);
-	float r = length(q);
-	float whole = floor(beat);
-	float into = smoothstep(0.0, 0.45, fract(beat));
-	float wide = mix(0.35 + 0.65 * hash(vec2(whole * 5.0 - 5.0, 3.0)), 0.35 + 0.65 * hash(vec2(whole * 5.0, 3.0)), into);
-	float lean = mix(hash(vec2(whole * 9.0 - 9.0, side + 8.0)), hash(vec2(whole * 9.0, side + 8.0)), into) - 0.5;
-	float angle = atan(q.y, q.x) - lean * 0.9;
-	vec3 sum = vec3(0.0);
-	for (int i = 0; i < 9; i++) {
-		float at = (float(i) - 4.0) / 4.0 * wide * 1.25;
-		float off = abs(sin(clamp(angle - at, -1.5, 1.5))) * r;
-		float core = smoothstep(pixel * 1.6, 0.0, off) * 0.55 + 0.10 * exp(-off * off / 0.00016);
-		vec3 hue = mix(vec3(0.42, 0.30, 1.0), vec3(0.45, 0.78, 1.0), abs(at) / 1.25);
-		sum += mix(hue, vec3(1.0, 0.70, 0.32), i == 4 ? 0.9 : 0.0) * core;
-	}
-	float smoke = 0.55 + 0.45 * sin(p.x * 3.0 + clock * 0.7 + 2.0 * sin(p.y * 2.3 - clock * 0.4));
-	int deck = side < 0.0 ? 0 : 4;
-	return sum * smoke * smoothstep(0.7, 1.1, r) * exp(-r * 0.35) * (0.3 + 0.7 * max(energy[deck + 1], energy[deck + 3]));
 }
 
 void vertex() {
@@ -69,12 +46,11 @@ void fragment() {
 	float beam = dot(p, normalize(vec2(0.75, 0.55)));
 	float air = smoothstep(-0.4, 2.4, beam) * (0.75 + 0.25 * sin(p.y * 1.3 - p.x * 0.8 + clock * 0.13));
 	float left = smoothstep(-0.2, 2.4, dot(p, normalize(vec2(-0.9, 0.35)))) * 0.35;
-	vec3 color = vec3(0.075, 0.079, 0.092) * (air + left) * gray * 1.6 + vec3(0.0012, 0.0012, 0.002);
+	vec3 color = vec3(0.075, 0.079, 0.092) * (air + left) * gray * 0.7 + vec3(0.0012, 0.0012, 0.002);
 
 	vec3 light = sharp + soft * trail_amount;
-	if (lasers > 0.004) {
-		light += fan(p, 2.0 / VIEWPORT_SIZE.y) * lasers * 4.5;
-	}
+	vec3 ray = rig_ray(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+	light += rig_air(CAMERA_POSITION_WORLD, ray, 14.0, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)) * 0.8;
 	color += (1.0 - exp(-light * exposure)) * 1.08;
 
 	// Meters: four columns of dots at each edge, one per stem

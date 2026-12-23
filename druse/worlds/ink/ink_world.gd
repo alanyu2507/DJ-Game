@@ -43,6 +43,7 @@ var _drops := PackedVector4Array()
 var _drop_ink := PackedVector4Array()
 var _next_drop := 0
 
+@onready var _rig: LightRig = $LightRig
 @onready var _figures: SubViewport = $Figures
 @onready var _camera: Camera3D = $Figures/Camera
 @onready var _soft: SubViewport = $Soft
@@ -55,6 +56,7 @@ var _next_drop := 0
 
 
 func _ready() -> void:
+	_rig.lit = [_sheet]
 	_curl.resize(8)
 	_drops.resize(DROPS)
 	_drop_ink.resize(DROPS)
@@ -91,6 +93,7 @@ func arrange(camera: Camera3D) -> void:
 
 
 func use_detail() -> void:
+	_rig.use_detail(detail)
 	if _eye:
 		arrange(_eye)
 
@@ -100,6 +103,7 @@ func _fit(view: SubViewport, height: int) -> void:
 
 
 func on_strike(deck: int, hit: bool) -> void:
+	_rig.on_strike(deck, hit)
 	_jolt = maxf(_jolt, 0.55 if hit else 0.9)
 	if hit:
 		var tip := _marks.tips[deck * 4 + 3]
@@ -108,6 +112,7 @@ func on_strike(deck: int, hit: bool) -> void:
 
 
 func on_line(deck: int, caught: bool) -> void:
+	_rig.on_line(deck, caught)
 	if not caught:
 		_jolt = maxf(_jolt, 0.45)
 	elif randf() < 0.5:
@@ -126,6 +131,11 @@ func pose(live: Live, delta: float) -> void:
 		return
 	_camera.global_transform = _eye.global_transform
 	_camera.fov = _eye.fov
+	_rig.play(live, delta)
+	# The room goes dark for the lamps as the beat fills up, and white again in a breakdown.
+	var dark := clampf(maxf(0.10 + 0.95 * _rig.groove, 0.85 * live.build), 0.0, 0.94) if live.playing else 0.45
+	night = move_toward(night, dark, delta * (1.2 if live.drop > 0.5 else 0.5))
+	_sheet.set_shader_parameter("dark", night)
 	_feel(live, delta)
 	for deck in 2:
 		_pose_hand(live, deck, delta)

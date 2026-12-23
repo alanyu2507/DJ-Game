@@ -40,12 +40,17 @@ const PULSE_REST := 0.99
 const GLOW_FOLLOW := 6.0
 const TIPS_KEPT := 24
 ## Distance of the camera from the dial (stage/stage.gd).
-const EYE := 6.02
+static var EYE := Stage.distance_for()
 
 @onready var _sheet: ShaderMaterial = ($Seafloor as MeshInstance3D).material_override
 @onready var _flesh: ShaderMaterial = _make_flesh()
 @onready var _dust: MultiMeshInstance3D = $Spawn
 @onready var _hud: ScannerHud = $Hud/ScannerHud
+@onready var _rig: LightRig = $LightRig
+@onready var _key: DirectionalLight3D = $Key
+@onready var _back: DirectionalLight3D = $Back
+@onready var _sun := Vector2(_key.light_energy, _back.light_energy)
+@onready var _ambient := environment.ambient_light_energy
 
 var _reaction := Reaction.new()
 var _reef := Node3D.new()
@@ -62,6 +67,7 @@ var _hurt := Vector2.ZERO
 var _windows: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 var _window_stems: Array[int] = [0, 4]
 var _tracked := -INF
+var _day := 1.0
 
 class Colony:
 	var node: Node3D
@@ -92,6 +98,8 @@ func _ready() -> void:
 			_plant(row[0], row[1], side * (35.0 + 110.0 * (i + 0.5) / 4.0), row[2], row[3], row[4] + 140.0 * deck, deck, i)
 	for row: Array in BEHIND:
 		_plant(row[4], row[2], row[0], row[1], row[3], row[5], 0 if row[0] < 0.0 else 1, -1)
+	_rig.lit = [_sheet, _flesh, _dust.material_override]
+	night = 1.0
 	use_detail()
 
 
@@ -150,6 +158,7 @@ func arrange(camera: Camera3D) -> void:
 
 func use_detail() -> void:
 	_scatter(PARTICLES[detail])
+	_rig.use_detail(detail)
 	($Key as DirectionalLight3D).shadow_enabled = detail > 0
 
 
@@ -176,6 +185,7 @@ func _scatter(count: int) -> void:
 
 
 func on_strike(deck: int, hit: bool) -> void:
+	_rig.on_strike(deck, hit)
 	if hit:
 		_reaction.seed_power[deck] = 1.0
 	else:
@@ -183,6 +193,7 @@ func on_strike(deck: int, hit: bool) -> void:
 
 
 func on_line(deck: int, caught: bool) -> void:
+	_rig.on_line(deck, caught)
 	_hurt[deck] = maxf(_hurt[deck] - 0.05, 0.0) if caught else minf(_hurt[deck] + 0.16, 1.0)
 
 
@@ -197,10 +208,19 @@ func pose(live: Live, delta: float) -> void:
 		_scan(live)
 		_grow(live, delta, jumped)
 		_react(live, delta)
+	_rig.play(live, delta)
+	# Daylight sinks away as the beat fills up, and the sun wanders over the reef.
+	var left := 1.0 - 0.92 * clampf(maxf(_rig.groove, live.build), 0.0, 1.0)
+	_day = lerpf(_day, left, 1.0 - exp(-1.2 * delta))
+	_key.light_energy = _sun.x * _day
+	_back.light_energy = _sun.y * _day
+	_key.rotation = Vector3(-0.85 + 0.25 * sin(live.clock * 0.17), 0.7 * sin(live.clock * 0.11), 0.0)
+	environment.ambient_light_energy = _ambient * (0.12 + 0.88 * _day)
 	_track(live)
 	for material: ShaderMaterial in [_sheet, _flesh]:
 		live.feed(material)
 		material.set_shader_parameter("scan", _sweep)
+		material.set_shader_parameter("day", _day)
 		material.set_shader_parameter("look_new", _look)
 		material.set_shader_parameter("look_old", _look_before)
 		material.set_shader_parameter("windows", _windows)

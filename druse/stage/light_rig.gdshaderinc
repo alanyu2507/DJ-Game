@@ -12,6 +12,7 @@ uniform vec4 fan_at[FANS]; // place, w half its opening in radians
 uniform vec4 fan_way[FANS]; // middle direction, w number of rays
 uniform vec4 fan_side[FANS]; // direction it opens in
 uniform vec4 fan_light[FANS]; // color times power
+uniform float beam_share = 1.0; // how much of a beam's light shows in the air
 uniform float haze = 1.0; // how much there is in the air to light up
 uniform float smoke_time = 0.0;
 
@@ -49,9 +50,9 @@ vec3 rig_air(vec3 eye, vec3 ray, float far, float pixel) {
 		float q = dot(off, off) / (r * r);
 		float in_front = smoothstep(-r, r, far - t);
 		float core_ = sqrt(max(1.0 - q, 0.0)) * 0.55 + 0.75 * exp(-q * 7.0);
-		float glare = 0.75 + 1.1 * pow(max(-b, 0.0), 3.0); // brighter when it points at us
+		float glare = 0.8 + 0.4 * pow(max(-b, 0.0), 3.0); // brighter when it points at us
 		float strength_ = core_ * LENS / r / sqrt(across) * exp(-s * 0.10) * smoothstep(head_way[i].w, head_way[i].w * 0.55, s);
-		sum += light * strength_ * glare * rig_smoke(way * s + head_at[i].xyz + off) * in_front;
+		sum += light * strength_ * glare * beam_share * rig_smoke(way * s + head_at[i].xyz + off) * in_front;
 		// The lamp itself
 		float near = max(-f, 0.0);
 		vec3 lamp = from + ray * near;
@@ -110,4 +111,33 @@ vec3 rig_on(vec3 p, vec3 normal) {
 // Adds light to a color without blowing it out: bright places have less room for more.
 vec3 with_air(vec3 color, vec3 air) {
 	return color + (1.0 - exp(-air)) * max(1.12 - color, 0.0);
+}
+
+// Light passing through a point in the air, for dust and dots.
+vec3 rig_in(vec3 p) {
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < HEADS; i++) {
+		vec3 to = p - head_at[i].xyz;
+		float s = dot(to, head_way[i].xyz);
+		if (s <= 0.0) {
+			continue;
+		}
+		float r = LENS + s * head_at[i].w;
+		vec3 off = to - head_way[i].xyz * s;
+		float q = dot(off, off) / (r * r);
+		sum += head_light[i].rgb * (exp(-q * 1.6) + 0.10 * exp(-q * 0.12)) / (0.5 + 0.35 * s);
+	}
+	for (int i = 0; i < FANS; i++) {
+		vec3 to = p - fan_at[i].xyz;
+		float off = dot(to, cross(fan_way[i].xyz, fan_side[i].xyz));
+		float angle = atan(dot(to, fan_side[i].xyz), dot(to, fan_way[i].xyz)) / fan_at[i].w;
+		sum += fan_light[i].rgb * exp(-off * off / 0.004) * step(abs(angle), 1.0) * 0.8;
+	}
+	return sum;
+}
+
+// The way from the eye through a point of the picture, for sheets that fill the view.
+vec3 rig_ray(vec2 screen_uv, mat4 inverse_projection, mat4 inverse_view) {
+	vec4 view = inverse_projection * vec4(screen_uv * 2.0 - 1.0, 0.5, 1.0);
+	return normalize((inverse_view * vec4(view.xyz / view.w, 0.0)).xyz);
 }

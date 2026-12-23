@@ -6,6 +6,8 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled, fog_disabled, cull_disabled;
 
+#include "../../stage/light_rig.gdshaderinc"
+
 uniform sampler2D figures : repeat_disable, filter_linear;
 uniform sampler2D soft : repeat_disable, filter_linear;
 uniform sampler2D bleed : repeat_disable, filter_linear;
@@ -34,6 +36,12 @@ uniform vec3 blue : source_color = vec3(0.07, 0.18, 0.96);
 uniform vec3 magenta : source_color = vec3(0.90, 0.26, 0.74);
 uniform vec3 acid : source_color = vec3(0.85, 1.0, 0.22);
 
+uniform float dark = 0.0; // the room's light turned down, 0..1
+
+// Where things are, for the shadows: the paper's depth and the depth of the hands before it
+const float PAPER = -1.5;
+const float HANDS = -0.55;
+
 void vertex() {
 	POSITION = vec4(VERTEX.xy * 2.0, 0.00001, 1.0);
 }
@@ -61,6 +69,56 @@ vec3 ink_at(vec2 p, float sharp) {
 	vec3 crisp = texture(figures, uv).rgb;
 	vec3 hazy = texture(soft, uv).rgb;
 	return mix(hazy * vec3(1.0, 1.6, 0.6), crisp, sharp);
+}
+
+// Lamps in front of the paper. Every hand, wing and the glass dial throws a shadow in each
+// lamp's own direction, so where one lamp is blocked the others' colors show.
+vec3 lamps_on_paper(vec2 p) {
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < HEADS; i++) {
+		vec3 lamp = head_at[i].xyz;
+		vec3 to = vec3(p, PAPER) - lamp;
+		float s = dot(to, head_way[i].xyz);
+		if (s <= 0.0 || lamp.z < 0.1) {
+			continue;
+		}
+		float r = LENS + s * head_at[i].w * 2.6;
+		float q = length(to - head_way[i].xyz * s) / r;
+		float pool = smoothstep(1.15, 0.65, q) + 0.25 * exp(-q * q * 0.30);
+		float rise = lamp.z - PAPER;
+		vec2 at_hands = p + (lamp.xy - p) * ((HANDS - PAPER) / rise);
+		vec2 uv = to_uv(at_hands);
+		vec2 apart = vec2(0.010 / aspect, 0.010);
+		float block = max(texture(soft, uv).r, 0.5 * (texture(soft, uv + apart).r + texture(soft, uv - apart).r));
+		block = smoothstep(0.10, 0.75, block);
+		// Glass throws a paler shadow with a bright rim, where it gathers light.
+		float dial = length(p + (lamp.xy - p) * (-PAPER / rise));
+		float glass = smoothstep(1.03, 0.97, dial) * 0.45;
+		float gathered = exp(-pow((dial - 0.985) / 0.018, 2.0)) * 0.9;
+		sum += head_light[i].rgb * pool * (1.0 - 0.94 * block) * (1.0 - glass + gathered) * (rise / length(to));
+	}
+	return sum;
+}
+
+// The same lamps as highlights on wet ink. The ink swells where it is thick.
+vec3 lamps_on_ink(vec2 p, float swell) {
+	vec2 uv = to_uv(p);
+	vec2 e = vec2(0.006 / aspect, 0.006);
+	vec2 tilt = vec2(texture(soft, uv + vec2(e.x, 0.0)).r - texture(soft, uv - vec2(e.x, 0.0)).r,
+		texture(soft, uv - vec2(0.0, e.y)).r - texture(soft, uv + vec2(0.0, e.y)).r);
+	tilt += 0.45 * vec2(texture(figures, uv + vec2(e.x, 0.0)).r - texture(figures, uv - vec2(e.x, 0.0)).r,
+		texture(figures, uv - vec2(0.0, e.y)).r - texture(figures, uv + vec2(0.0, e.y)).r);
+	tilt += (vec2(noise(p * 5.0 + clock * 0.1), noise(p * 5.0 + 40.0)) - 0.5) * 0.22 * swell;
+	vec3 normal = normalize(vec3(-tilt * 3.2, 1.0));
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < HEADS; i++) {
+		vec3 to = head_at[i].xyz - vec3(p, HANDS);
+		vec3 way = normalize(to);
+		float glint = pow(max(dot(normal, normalize(way + vec3(0.0, 0.0, 1.0))), 0.0), 38.0);
+		float broad = max(dot(normal, way), 0.0) * 0.035;
+		sum += head_light[i].rgb * (glint * 0.65 + broad) / (0.7 + 0.12 * dot(to, to));
+	}
+	return sum;
 }
 
 void fragment() {
@@ -103,8 +161,8 @@ void fragment() {
 	}
 
 	// Parts of the picture drift in and out of focus
-	float haze = noise(flat_p * 0.75 + vec2(clock * 0.06, -clock * 0.045)) * 0.75 + noise(flat_p * 1.9 - clock * 0.05) * 0.25;
-	float sharp = smoothstep(0.62, 0.42, haze - focus * 0.32 + 0.10);
+	float blurry = noise(flat_p * 0.75 + vec2(clock * 0.06, -clock * 0.045)) * 0.75 + noise(flat_p * 1.9 - clock * 0.05) * 0.25;
+	float sharp = smoothstep(0.62, 0.42, blurry - focus * 0.32 + 0.10);
 	sharp = max(sharp, max(lens, max(dots, tint * 0.6)));
 
 	vec3 figure = ink_at(p, sharp);
@@ -126,6 +184,9 @@ void fragment() {
 	sheet *= 1.0 - 0.09 * smoothstep(1.2, 2.4, length(flat_p * vec2(0.9, 1.1)));
 	sheet += (noise(flat_p * vec2(260.0, 60.0)) - 0.5) * 0.018 + grain * 0.020;
 	sheet = mix(sheet, sheet * vec3(0.80, 0.87, 0.91), tint * 0.75);
+	vec3 room = mix(vec3(1.0), vec3(0.075, 0.085, 0.17), dark);
+	vec3 shone = lamps_on_paper(flat_p) * mix(0.22, 1.0, dark);
+	sheet *= room + (1.0 - exp(-shone * 1.15)) * mix(0.25, 1.0, dark);
 
 	// Dot screen
 	if (dots > 0.0) {
@@ -134,7 +195,7 @@ void fragment() {
 		ink = mix(ink, smoothstep(0.08, -0.08, spot - sqrt(clamp(ink, 0.0, 1.0)) * 0.72 + 0.06), dots);
 	}
 
-	vec3 color = mix(sheet, thin_ink, smoothstep(0.0, 0.55, ink) * 0.85);
+	vec3 color = mix(sheet, thin_ink * mix(vec3(1.0), room + shone * 0.4, dark), smoothstep(0.0, 0.55, ink) * 0.85);
 	color = mix(color, black, smoothstep(0.22, 0.92, ink));
 	// Colored ink shows on paper and sinks into black.
 	float clear = 1.0 - 0.72 * smoothstep(0.2, 0.9, ink);
@@ -143,6 +204,7 @@ void fragment() {
 	color = mix(color, acid, clamp(cloud.a * 1.3, 0.0, 0.92) * clear * clear * clear);
 	color = mix(color, acid, smoothstep(0.35, 0.6, figure.b) * smoothstep(0.3, 0.7, sharp));
 	color = mix(color, vec3(0.93, 0.97, 1.0), clamp(figure.g, 0.0, 1.0));
+	color += lamps_on_ink(p, ink) * smoothstep(0.35, 0.95, ink) * mix(0.5, 1.0, dark);
 
 	// Negative windows keep their distance from pure white and black
 	color = mix(color, mix(vec3(0.75, 0.83, 0.88), vec3(0.035, 0.045, 0.075), clamp(dot(color, vec3(0.3, 0.5, 0.2)) * 1.25, 0.0, 1.0)), negative);
@@ -174,10 +236,14 @@ void fragment() {
 		color = mix(color, c, mark.a);
 	}
 
+	// Lasers cross the room in front of the paper.
+	vec3 ray = rig_ray(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+	color = with_air(color, rig_air(CAMERA_POSITION_WORLD, ray, 12.0, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)) * mix(0.2, 0.9, dark));
+
 	// Clear paper under the song names
 	vec2 corner = vec2(aspect * 1.17 - abs(flat_p.x), flat_p.y + 1.17);
 	float plate = step(corner.x, 0.86) * step(corner.y, 0.235);
-	color = mix(color, mix(paper, paper_low, 0.35), plate * 0.86);
+	color = mix(color, mix(paper, paper_low, 0.35) * room, plate * 0.86);
 
 	ALBEDO = color;
 }

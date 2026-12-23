@@ -3,6 +3,8 @@
 shader_type spatial;
 render_mode unshaded, blend_add, shadows_disabled, depth_draw_never, fog_disabled;
 
+#include "../../stage/light_rig.gdshaderinc"
+
 uniform float clock = 0.0;
 uniform float since_drop = 1000.0; // beats
 uniform float kick = 0.0;
@@ -37,6 +39,7 @@ void vertex() {
 		size = mix(0.006, 0.015, rnd.z) * shown;
 		tint = mix(egg, vec3(1.0, 0.85, 0.6), rnd.y * 0.7) * shown * 0.9;
 	}
+	tint += rig_in(at) * (INSTANCE_CUSTOM.x < 0.5 ? 0.9 : 0.5 * step(0.001, size));
 	vec3 view = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	view.xy += VERTEX.xy * size * 2.0;
 	POSITION = PROJECTION_MATRIX * vec4(view, 1.0);

@@ -18,12 +18,16 @@ const PER_DECK := 4
 const FANS_PER_DECK := 2
 const RISE := 7.0
 const FALL := 2.2
-## The lamps of the right deck; the left's are mirrored. All behind the dial.
-const PLACES: Array[Vector3] = [Vector3(0.55, 0.15, -3.4), Vector3(2.5, 1.75, -2.6), Vector3(2.3, -1.75, -2.3), Vector3(1.0, 1.95, -4.4)]
-const FAN_PLACES: Array[Vector3] = [Vector3(0.25, 0.0, -2.6), Vector3(2.7, 0.9, -4.6)]
 ## How each lamp swings: size and speed in turns per bar.
 const SWING: Array[Vector2] = [Vector2(0.30, 0.25), Vector2(0.38, 0.125), Vector2(0.34, 0.125), Vector2(0.45, 0.0625)]
 
+## The lamps of the right deck; the left's are mirrored. Usually behind the dial.
+@export var places: Array[Vector3] = [Vector3(0.55, 0.15, -3.4), Vector3(2.5, 1.75, -2.6), Vector3(2.3, -1.75, -2.3), Vector3(1.0, 1.95, -4.4)]
+@export var fan_places: Array[Vector3] = [Vector3(0.25, 0.0, -2.6), Vector3(2.7, 0.9, -4.6)]
+## How deep behind the dial the beams aim. The first lamp of each deck aims past the viewer
+## instead, at `past`.
+@export var depth := -1.0
+@export var past := 0.6
 ## Colors of the beams: left deck with the knob low, medium, high, then the right deck.
 @export var tones: Array[Color] = [Color(1.0, 0.34, 0.10), Color(1.0, 0.20, 0.50), Color(1.0, 0.72, 0.86),
 	Color(0.32, 0.12, 1.0), Color(0.12, 0.42, 1.0), Color(0.42, 0.92, 1.0)]
@@ -34,6 +38,8 @@ const SWING: Array[Vector2] = [Vector2(0.30, 0.25), Vector2(0.38, 0.125), Vector
 @export var lamp_energy := 9.0
 @export var laser_power := 1.0
 @export var haze := 1.0
+## How much of the beams shows in the air, compared with what they light. Lasers are not affected.
+@export var beam_share := 1.0
 ## Soft lamps in front of the dial that slide highlights over the glass.
 @export var front_energy := 1.0
 ## Lamps that throw shadows at medium and high detail.
@@ -68,7 +74,7 @@ var _fan_turn := 0.0
 func _ready() -> void:
 	for i in PER_DECK * 2:
 		var lamp := SpotLight3D.new()
-		lamp.position = _place(PLACES, i)
+		lamp.position = _place(places, i)
 		lamp.spot_range = 9.0
 		lamp.spot_attenuation = 0.8
 		lamp.spot_angle_attenuation = 0.6
@@ -89,9 +95,9 @@ func _ready() -> void:
 
 
 ## Mirrors a place of the right deck for the left one.
-func _place(places: Array[Vector3], index: int) -> Vector3:
-	var spot := places[index % places.size()]
-	return spot if index >= places.size() else Vector3(-spot.x, spot.y, spot.z)
+func _place(list: Array[Vector3], index: int) -> Vector3:
+	var spot := list[index % list.size()]
+	return spot if index >= list.size() else Vector3(-spot.x, spot.y, spot.z)
 
 
 func use_detail(detail: int) -> void:
@@ -120,7 +126,7 @@ func play(live: Live, delta: float) -> void:
 
 func _listen(live: Live, delta: float) -> void:
 	var drums := 0.35 if not live.playing else maxf(live.energy[1], live.energy[5])
-	var full := clampf(drums * 1.7, 0.0, 1.0)
+	var full := clampf(drums * 3.0, 0.0, 1.0)
 	groove = lerpf(groove, full, 1.0 - exp(-delta * (1.6 if full > groove else 0.5)))
 	var earned := clampf(0.35 + live.run / 64.0, 0.0, 1.0) if live.playing else 0.5
 	show_ = lerpf(show_, earned, 1.0 - exp(-delta * (0.8 if earned > show_ else 2.5)))
@@ -154,9 +160,9 @@ func _move(live: Live, delta: float) -> void:
 		# The spot on the ring of scenery that the wheel points at, spread out by the slider
 		var share := (kind - 1.5) / 1.5
 		var rim := PlayDial.on_rim(deck, _aim[deck] + share * (0.06 + 0.34 * _spread[deck]), 1.45)
-		var target := Vector3(rim.x, rim.y, -1.0)
+		var target := Vector3(rim.x, rim.y, depth)
 		if kind == 0: # from behind the dial outwards, past the viewer
-			target = Vector3(rim.x * 1.7, rim.y * 1.7, 0.6)
+			target = Vector3(rim.x * 1.7, rim.y * 1.7, past)
 		var way := (target - from).normalized()
 		var turn := TAU * bars * SWING[kind].y + (0.0 if pattern == 0 else (PI * deck if pattern == 1 else kind * PI * 0.5))
 		var size := SWING[kind].x * (0.35 + 0.65 * groove) * (1.0 - 0.8 * live.build) * (1.0 + 0.5 * burst)
@@ -204,7 +210,8 @@ func _send(live: Live) -> void:
 		var glow := _colors[i].srgb_to_linear() * _powers[i]
 		at.append(Vector4(spot.x, spot.y, spot.z, _width(i)))
 		way.append(Vector4(_ways[i].x, _ways[i].y, _ways[i].z, 11.0))
-		light.append(Vector4(glow.r, glow.g, glow.b, 0.0) * power * 3.4)
+		# The beam that points past the viewer fills much of the picture, so it stays thin.
+		light.append(Vector4(glow.r, glow.g, glow.b, 0.0) * power * (1.7 if i % PER_DECK == 0 else 3.4))
 		lamp.visible = _powers[i] > 0.004
 		lamp.light_color = _colors[i]
 		lamp.light_energy = _powers[i] * lamp_energy
@@ -220,7 +227,7 @@ func _send(live: Live) -> void:
 	var fans := _fans(live)
 	for material in lit:
 		for pair in [["head_at", at], ["head_way", way], ["head_light", light], ["fan_at", fans[0]], ["fan_way", fans[1]],
-				["fan_side", fans[2]], ["fan_light", fans[3]], ["haze", haze], ["smoke_time", live.clock]]:
+				["fan_side", fans[2]], ["fan_light", fans[3]], ["haze", haze], ["beam_share", beam_share], ["smoke_time", live.clock]]:
 			material.set_shader_parameter(pair[0], pair[1])
 
 
@@ -230,7 +237,7 @@ func _fans(live: Live) -> Array[PackedVector4Array]:
 		var deck := i / FANS_PER_DECK
 		var kind := i % FANS_PER_DECK
 		var side := 1.0 if deck == 1 else -1.0
-		var spot := _place(FAN_PLACES, i)
+		var spot := _place(fan_places, i)
 		var rim := PlayDial.on_rim(deck, _fan_tilt[deck], 1.6)
 		var middle := Vector3(rim.x, rim.y * 0.9, 0.9) if kind == 0 else Vector3(-side * 1.6, rim.y - 0.4, 2.0)
 		middle = (middle - spot * Vector3(1, 1, 0.2)).normalized()

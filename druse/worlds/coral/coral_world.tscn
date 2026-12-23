@@ -5,6 +5,7 @@
 [ext_resource type="Shader" path="res://worlds/coral/seafloor.gdshader" id="3"]
 [ext_resource type="Shader" path="res://worlds/coral/spawn.gdshader" id="4"]
 [ext_resource type="Script" path="res://worlds/coral/scanner_hud.gd" id="5"]
+[ext_resource type="Script" path="res://stage/light_rig.gd" id="30"]
 
 [sub_resource type="Resource" id="palette"]
 script = ExtResource("2")
@@ -101,3 +102,12 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("5")
+
+[node name="LightRig" type="Node3D" parent="."]
+script = ExtResource("30")
+tones = Array[Color]([Color(1, 0.55, 0.15, 1), Color(1, 0.26, 0.4, 1), Color(0.6, 1, 0.85, 1), Color(0.42, 0.14, 1, 1), Color(0.1, 0.5, 1, 1), Color(1, 0.36, 0.72, 1)])
+strike = Color(0.86, 1, 0.22, 1)
+power = 0.6
+front_energy = 0.35
+lamp_energy = 24.0
+beam_share = 0.55

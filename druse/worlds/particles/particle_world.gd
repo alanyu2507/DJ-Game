@@ -40,6 +40,8 @@ var _frame_paint := _paint("frames")
 var _screen := _paint("screen")
 var _camera: Camera3D
 
+@onready var _rig: LightRig = $LightRig
+
 var _flow := 0.0
 var _travel := 0.0
 var _last_beat := 0.0
@@ -78,6 +80,8 @@ func _ready() -> void:
 	add_child(sheet)
 	_screen.set_shader_parameter("scene", _view.get_texture())
 	_screen.set_shader_parameter("trails", _trail_views[0].get_texture())
+	_rig.lit = [_dot_paint, _thread_paint, _screen]
+	night = 1.0
 	use_detail()
 
 
@@ -144,9 +148,11 @@ func use_detail() -> void:
 		_dots[i].visible = i < BATCHES[detail]
 	_dot_paint.set_shader_parameter("share", pow(float(BATCHES[-1]) / BATCHES[detail], 0.6))
 	_threads.mesh = _thread_mesh()
+	_rig.use_detail(detail)
 
 
 func on_strike(deck: int, hit: bool) -> void:
+	_rig.on_strike(deck, hit)
 	if hit:
 		_since_strike[deck] = 0.0
 		_strike_power[deck] = 1.0
@@ -154,14 +160,18 @@ func on_strike(deck: int, hit: bool) -> void:
 		_tear = maxf(_tear, 0.6)
 
 
-func on_line(_deck: int, caught: bool) -> void:
+func on_line(deck: int, caught: bool) -> void:
+	_rig.on_line(deck, caught)
 	if not caught:
 		_tear = maxf(_tear, 0.8)
 
 
 func pose(live: Live, delta: float) -> void:
 	_fit_views()
+	_rig.play(live, delta)
 	_eye.transform = _camera.transform
+	_eye.fov = _camera.fov
+	_dot_paint.set_shader_parameter("focus", _eye.position.z + 2.5)
 	var step := clampf(live.beat - _last_beat, 0.0, 1.0)
 	_last_beat = live.beat
 	var now := _program(live.beat if live.playing else -90.0)
@@ -202,7 +212,6 @@ func pose(live: Live, delta: float) -> void:
 	_screen.set_shader_parameter("trail_amount", 0.34 + 0.12 * _lift)
 	_screen.set_shader_parameter("split", 0.010 * _lift * exp(-live.since_drop * 0.25))
 	_screen.set_shader_parameter("gray", 0.42 - 0.27 * live.build + 0.15 * _lift)
-	_screen.set_shader_parameter("lasers", exp(-live.since_drop / 22.0) * smoothstep(0.0, 1.5, live.since_drop) if live.playing else 0.0)
 	_screen.set_shader_parameter("slip", live.miss_flash)
 	_screen.set_shader_parameter("meters", 1.0 if live.playing else 0.0)
 

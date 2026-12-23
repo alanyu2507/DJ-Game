@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled, fog_disabled;
 
 #include "scan.gdshaderinc"
+#include "../../stage/light_rig.gdshaderinc"
 
 uniform sampler2D pattern : repeat_disable, filter_linear;
 uniform vec2 half_size = vec2(2.08, 1.17); // of the picture, in dial radii
@@ -16,6 +17,7 @@ uniform float kick = 0.0;
 uniform float drop = 0.0;
 uniform float build = 0.0;
 uniform float energy[8];
+uniform float day = 1.0;
 uniform vec2 slip; // sideways jump of the band around the scan line
 
 void fragment() {
@@ -65,5 +67,10 @@ void fragment() {
 	color += vec3(0.45, 0.65, 1.0) * (lines * 0.045 + cross_ * 0.30);
 
 	color += mix(vec3(0.55, 1.0, 0.85), vec3(0.60, 0.80, 1.0), side) * scan_line(SCREEN_UV, VIEWPORT_SIZE.y) * 0.30 * step(scan, 0.999);
+	vec3 ray = rig_ray(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+	vec3 wall = CAMERA_POSITION_WORLD + ray * ((-7.0 - CAMERA_POSITION_WORLD.z) / ray.z);
+	color *= 0.45 + 0.55 * day;
+	color += body * stipple * rig_on(wall, vec3(0.0, 0.0, 1.0)) * 0.8;
+	color = with_air(color, rig_air(CAMERA_POSITION_WORLD, ray, 12.0, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
 	ALBEDO = color + (dots(FRAGCOORD.xy) - 0.5) / 255.0;
 }
