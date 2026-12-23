@@ -53,8 +53,8 @@ void vertex() {
 	tint = mix(white, blue, 0.55 * h.z * run);
 	tint = mix(tint, mix(violet, blue, 0.5 + 0.5 * sin(v * 6.0 + u * 5.0 + clock * 0.4)) * 1.5, clamp(drop * 0.8, 0.0, 0.75));
 	tint = mix(tint, gold * 1.3, clamp(light - 0.7, 0.0, 0.7));
-	tint = tint * 0.28 + rig_in(p) * (0.9 + 0.5 * tint);
-	tint *= brightness * whole * level * edge * mist * near * (1.0 - loose) * min(width, 1.0) * (along < 0.5 ? 0.8 : 1.0);
+	tint = tint * level * 0.28 + rig_in(p) * (0.9 + 0.5 * tint) * (0.26 + 0.35 * h.z + 0.08 * light);
+	tint *= brightness * whole * edge * mist * near * (1.0 - loose) * min(width, 1.0) * (along < 0.5 ? 0.8 : 1.0);
 	if (whole * (1.0 - loose) < 0.004) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	}

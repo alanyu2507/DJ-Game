@@ -28,8 +28,8 @@ const SWING: Array[Vector2] = [Vector2(0.30, 0.25), Vector2(0.38, 0.125), Vector
 ## instead, at `past`.
 @export var depth := -1.0
 @export var past := 0.6
-## Colors of the beams: left deck with the knob low, medium, high, then the right deck.
-@export var tones: Array[Color] = [Color(1.0, 0.34, 0.10), Color(1.0, 0.20, 0.50), Color(1.0, 0.72, 0.86),
+## Colors of the beams, never purer red than four fifths because red flashes are the riskiest: left deck with the knob low, medium, high, then the right deck.
+@export var tones: Array[Color] = [Color(1.0, 0.52, 0.26), Color(1.0, 0.26, 0.55), Color(1.0, 0.72, 0.86),
 	Color(0.32, 0.12, 1.0), Color(0.12, 0.42, 1.0), Color(0.42, 0.92, 1.0)]
 @export var strike := Color(0.79, 0.93, 0.20)
 @export var white := Color(1.0, 0.95, 0.98)
@@ -191,7 +191,10 @@ func _move(live: Live, delta: float) -> void:
 		_powers[i] = move_toward(_powers[i], want, speed * delta)
 		var tone := tones[deck * 3 + knob].lerp(tones[deck * 3 + (knob + 1) % 3], 0.35 * (0.5 + 0.5 * sin(live.beat * 0.2 + kind * 1.6)))
 		tone = tone.lerp(white, 0.65 * live.build * live.build)
-		tone = tone.lerp(strike, clampf(thrown[deck] * 1.2, 0.0, 0.9))
+		# One beam takes the strike's color, the others a hint of it, never much brighter than
+		# they were: a whole side of the picture jumping to yellow would be a flash.
+		var struck := strike * minf(1.5 * tone.get_luminance() / maxf(strike.get_luminance(), 0.01), 1.0)
+		tone = tone.lerp(struck, clampf(thrown[deck], 0.0, 0.85) * (1.0 if kind == 0 else 0.3))
 		_colors[i] = _colors[i].lerp(tone, 1.0 - exp(-8.0 * delta))
 
 

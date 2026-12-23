@@ -106,7 +106,7 @@ vec3 lamps_on_ink(vec2 p, float swell) {
 	vec2 e = vec2(0.006 / aspect, 0.006);
 	vec2 tilt = vec2(texture(soft, uv + vec2(e.x, 0.0)).r - texture(soft, uv - vec2(e.x, 0.0)).r,
 		texture(soft, uv - vec2(0.0, e.y)).r - texture(soft, uv + vec2(0.0, e.y)).r);
-	tilt += 0.45 * vec2(texture(figures, uv + vec2(e.x, 0.0)).r - texture(figures, uv - vec2(e.x, 0.0)).r,
+	tilt += 0.28 * vec2(texture(figures, uv + vec2(e.x, 0.0)).r - texture(figures, uv - vec2(e.x, 0.0)).r,
 		texture(figures, uv - vec2(0.0, e.y)).r - texture(figures, uv + vec2(0.0, e.y)).r);
 	tilt += (vec2(noise(p * 5.0 + clock * 0.1), noise(p * 5.0 + 40.0)) - 0.5) * 0.22 * swell;
 	vec3 normal = normalize(vec3(-tilt * 3.2, 1.0));
@@ -114,9 +114,9 @@ vec3 lamps_on_ink(vec2 p, float swell) {
 	for (int i = 0; i < HEADS; i++) {
 		vec3 to = head_at[i].xyz - vec3(p, HANDS);
 		vec3 way = normalize(to);
-		float glint = pow(max(dot(normal, normalize(way + vec3(0.0, 0.0, 1.0))), 0.0), 38.0);
+		float glint = pow(max(dot(normal, normalize(way + vec3(0.0, 0.0, 1.0))), 0.0), 24.0);
 		float broad = max(dot(normal, way), 0.0) * 0.035;
-		sum += head_light[i].rgb * (glint * 0.65 + broad) / (0.7 + 0.12 * dot(to, to));
+		sum += head_light[i].rgb * (glint * 0.34 + broad) / (0.7 + 0.12 * dot(to, to));
 	}
 	return sum;
 }

@@ -104,7 +104,7 @@ func _fit(view: SubViewport, height: int) -> void:
 
 func on_strike(deck: int, hit: bool) -> void:
 	_rig.on_strike(deck, hit)
-	_jolt = maxf(_jolt, 0.55 if hit else 0.9)
+	_jolt = maxf(_jolt, 0.22 if hit else 0.6)
 	if hit:
 		var tip := _marks.tips[deck * 4 + 3]
 		_pour(tip.normalized() * maxf(tip.length(), 1.12), 0.16, BLUE if deck == 0 else MAGENTA)
@@ -164,7 +164,7 @@ func _feel(live: Live, delta: float) -> void:
 	var dark := (1.0 - _groove) * 0.55 + live.build * 0.45 if live.playing else 0.0
 	_dusk = lerpf(_dusk, dark, 1.0 - exp(-delta * (0.9 if dark > _dusk else 1.6)))
 	if live.drop > _was_drop + 0.3:
-		_jolt = 1.0
+		_jolt = 0.6
 		for i in DROPS:
 			var angle := deg_to_rad([200.0, 340.0, 150.0, 30.0][i])
 			_pour(Vector2.from_angle(angle) * 1.2, 0.30, BLACK if i < 2 else (BLUE if i == 2 else MAGENTA))
@@ -352,7 +352,7 @@ func _wet(live: Live, delta: float) -> void:
 func _print(live: Live) -> void:
 	var air := maxf(live.energy[3], live.energy[7])
 	var torn := clampf(0.10 * air * _groove + 0.75 * pow(live.build, 3.0) + _jolt, 0.0, 1.0)
-	for pair in [["clock", live.clock], ["glitch", torn], ["glitch_seed", fposmod(floorf(live.beat * 2.0), 97.0)],
+	for pair in [["clock", live.clock], ["glitch", torn], ["glitch_seed", fposmod(floorf(live.beat), 97.0)],
 			["focus", clampf(0.45 + 0.4 * _groove + 0.3 * live.drop - 0.35 * live.build, 0.0, 1.0)], ["dusk", _dusk],
 			["stretch", clampf(live.build * 0.8 + live.drop * 0.7 + _jolt * 0.5, 0.0, 1.0)],
 			["cells", clampf(0.15 + 0.5 * _groove + 0.4 * live.build, 0.0, 1.0) if live.playing else 0.15]]:
