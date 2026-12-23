@@ -77,13 +77,13 @@ level and measure it, see `tests/check_flashes.py`.
   subclass of `Controls`), `sound/` the live stem mixer, `dial/` the glass you play on, `session.gd` scoring.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
 - `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
+- `worlds/ink/`: ink hands and wings on white paper. The pipeline is described at the top of `ink_world.gd`.
 - `worlds/coral/`: the reef level. Each stem is a coral colony (`coral.gdshader`) that grows while it is heard.
   `reaction.gd` and `reaction.glsl` run a live reaction-diffusion pattern on the graphics card for the fan
   behind it, `scan.gdshaderinc` holds the scanner's looks, `scanner_hud.gd` draws marks, windows and meters.
-- `tools/`: builds the rock and coral meshes, textures and dial print. Nothing is drawn by hand or downloaded.
-- `worlds/ink/`: ink hands and wings on white paper. The pipeline is described at the top of `ink_world.gd`.
 - `worlds/particles/`: threads, a wireframe and up to a million dots, for the level "Particles". `PROGRAM` in
   `particle_world.gd` says which form the cloth takes from which beat; `motion.gdshaderinc` holds the forms.
+- `tools/`: builds the rock and coral meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art
 
