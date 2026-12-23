@@ -81,6 +81,8 @@ level and measure it, see `tests/check_flashes.py`.
 - `worlds/coral/`: the reef level. Each stem is a coral colony (`coral.gdshader`) that grows while it is heard.
   `reaction.gd` and `reaction.glsl` run a live reaction-diffusion pattern on the graphics card for the fan
   behind it, `scan.gdshaderinc` holds the scanner's looks, `scanner_hud.gd` draws marks, windows and meters.
+- `worlds/particles/`: threads, a wireframe and up to a million dots, for the level "Particles". `PROGRAM` in
+  `particle_world.gd` says which form the cloth takes from which beat; `motion.gdshaderinc` holds the forms.
 - `tools/`: builds the rock and coral meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art

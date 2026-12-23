@@ -8,10 +8,12 @@
 | `episode_box_b_*.ogg` | "box" by Yoma, from the same release | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `winter_evolucija_a_*.ogg` | "sparkling winter" by mthaza, from the same release | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `winter_evolucija_b_*.ogg` | "evolucija u tri china" by Daniel Aleksandar, from the same release | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `particles_a_*.ogg` | "Zurna" by Overdream, from [Soundprints](https://archive.org/details/SSTAR12) (Sun Station Records, 2011) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| `particles_b_*.ogg` | "Coven Of Witches" by Overdream, from the same release | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
 Changes: all were cut to about two minutes and split into bass, drums, chords and air. The game
 mixes and filters them live. These were brought to another tempo without changing their pitch:
-"aestate" from 120 to 125 BPM, "episode" from 117.55 to 120, "box" and "sparkling winter" from
+"Zurna" from 148 to 146 BPM, "aestate" from 120 to 125, "episode" from 117.55 to 120, "box" and "sparkling winter" from
 119 to 120.
 
 CC BY requires this credit to stay with the game. The game shows both names on screen; a
