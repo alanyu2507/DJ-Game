@@ -16,7 +16,7 @@ const FADE := 8.0
 const BLACK := 4.0
 ## Beats after a drop at full light, and how slowly it leaves after that.
 const BLAZE := 4.0
-const BLAZE_FALL := 7.0
+const BLAZE_FALL := 5.0
 
 ## Seconds since the game started. Never stops; use it for slow drifting.
 var clock := 0.0
@@ -51,7 +51,7 @@ var drop := 0.0
 var build := 0.0
 ## 1 in the black last bar before a drop, else 0.
 var dark := 0.0
-## 1 from a drop on for a bar, then falling over about four bars.
+## 1 from a drop on for a bar, then falling over about three bars.
 var blaze := 0.0
 ## Beats since the last drop and until the next one; INF when there is none.
 var since_drop := INF

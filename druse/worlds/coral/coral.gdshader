@@ -130,7 +130,7 @@ void fragment() {
 // Plain shading with a soft wet sheen. Always finite: one broken pixel here would be spread
 // into a blot by the blur of the dial's glass.
 void light() {
-	vec3 lit_by = LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? shown : mix(shown, vec3(1.0), 0.6));
+	vec3 lit_by = LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? shown : mix(shown, vec3(1.0), 0.3));
 	float lit = max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION;
 	vec3 half_way = LIGHT + VIEW;
 	float sheen = max(dot(NORMAL, half_way) / max(length(half_way), 0.01), 0.0);

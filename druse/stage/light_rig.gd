@@ -43,7 +43,7 @@ const SWING: Array[Vector2] = [Vector2(0.30, 0.25), Vector2(0.38, 0.125), Vector
 @export var lamp_energy := 9.0
 @export var laser_power := 1.0
 ## How strongly hits light the scenery, and how far they flare the beams.
-@export var wash := 1.0
+@export var wash := 1.5
 ## How far a drop turns the level's own light up.
 @export var drop_light := 1.0
 @export var flare := 1.0
@@ -195,7 +195,7 @@ func _dim(live: Live, delta: float) -> void:
 		_wave_age[i] += delta
 		var age := _wave_age[i]
 		_waves[i].z = 0.2 + 3.4 * (1.0 - exp(-age * 2.6))
-		_waves[i].w = _wave_peak[i] * smoothstep(0.0, 0.09, age) * exp(-age * 1.5) * (1.0 - 0.95 * live.dark)
+		_waves[i].w = _wave_peak[i] * smoothstep(0.0, 0.09, age) * exp(-age * 2.0) * (1.0 - 0.95 * live.dark)
 
 
 func _listen(live: Live, delta: float) -> void:

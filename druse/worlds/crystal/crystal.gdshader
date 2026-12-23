@@ -148,7 +148,7 @@ void light() {
 	// from behind it shines through the thin parts.
 	float reached = LIGHT_IS_DIRECTIONAL ? mix(1.0, ATTENUATION, 0.85) : ATTENUATION;
 	through *= LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION * 3.0;
-	vec3 lit_by = LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? shown : mix(shown, vec3(1.0), 0.6));
+	vec3 lit_by = LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? shown : mix(shown, vec3(1.0), 0.3));
 	DIFFUSE_LIGHT += (soft * soft * reached + through) * lit_by / PI;
 
 	vec3 h = normalize(LIGHT + VIEW);

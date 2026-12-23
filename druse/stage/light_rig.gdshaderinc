@@ -42,7 +42,7 @@ vec3 rig_wash(vec2 p) {
 		float d = distance(p, w.xy);
 		float behind = smoothstep(w.z + 0.10, w.z - 0.45, d);
 		float ring = exp(-pow((d - w.z) / 0.16, 2.0));
-		sum += wave_light[i].rgb * w.w * (behind * exp(-d * d * 0.42) + ring * 0.8 * exp(-d * d * 0.16));
+		sum += wave_light[i].rgb * w.w * (behind * exp(-d * d * 0.62) + ring * 0.8 * exp(-d * d * 0.16));
 	}
 	return 1.25 * (1.0 - exp(-sum));
 }
