@@ -78,13 +78,17 @@ level and measure it, see `tests/check_flashes.py`.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
 - `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
 - `worlds/ink/`: ink hands and wings on white paper. The pipeline is described at the top of `ink_world.gd`.
-- `tools/`: builds the rock meshes, textures and dial print. Nothing is drawn by hand or downloaded.
+- `worlds/coral/`: the reef level. Each stem is a coral colony (`coral.gdshader`) that grows while it is heard.
+  `reaction.gd` and `reaction.glsl` run a live reaction-diffusion pattern on the graphics card for the fan
+  behind it, `scan.gdshaderinc` holds the scanner's looks, `scanner_hud.gd` draws marks, windows and meters.
+- `tools/`: builds the rock and coral meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art
 
 ```
 pip install numpy numba scipy scikit-image shapely OpenEXR fast-simplification pillow
 python tools/build_rocks.py
+python tools/build_corals.py
 python tools/build_textures.py
 node tools/build_print.mjs <folder with the unpacked @fontsource packages>
 node tools/build_play_print.mjs
