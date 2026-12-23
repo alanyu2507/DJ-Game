@@ -16,8 +16,8 @@ extends Node3D
 
 const PER_DECK := 4
 const FANS_PER_DECK := 2
-const RISE := 7.0
-const FALL := 2.2
+const RISE := 3.5
+const FALL := 1.6
 ## How each lamp swings: size and speed in turns per bar.
 const SWING: Array[Vector2] = [Vector2(0.30, 0.25), Vector2(0.38, 0.125), Vector2(0.34, 0.125), Vector2(0.45, 0.0625)]
 
@@ -136,7 +136,7 @@ func _listen(live: Live, delta: float) -> void:
 	_sunk *= exp(-1.3 * delta)
 	_hit *= exp(-3.0 * delta)
 	for deck in 2:
-		thrown[deck] = move_toward(thrown[deck], _hit[deck], delta * 9.0)
+		thrown[deck] = move_toward(thrown[deck], _hit[deck], delta * 5.0)
 		var aim := 0.5 + 0.35 * sin(live.clock * 0.23 + deck * 2.1)
 		var spread := 0.6
 		if live.playing:
@@ -146,7 +146,7 @@ func _listen(live: Live, delta: float) -> void:
 		_aim[deck] = lerpf(_aim[deck], aim, 1.0 - exp(-7.0 * delta))
 		_spread[deck] = lerpf(_spread[deck], spread, 1.0 - exp(-7.0 * delta))
 		_fan_tilt[deck] = lerpf(_fan_tilt[deck], aim, 1.0 - exp(-3.0 * delta))
-	_fan_turn += delta * (0.25 + 0.9 * burst)
+	_fan_turn += delta * (0.22 + 0.35 * burst)
 
 
 func _move(live: Live, delta: float) -> void:
@@ -171,7 +171,7 @@ func _move(live: Live, delta: float) -> void:
 		way += outward * (0.55 * thrown[deck] + 0.5 * burst)
 		way = way.lerp((Vector3(0, 0, -0.6) - from).normalized(), 0.85 * live.build * live.build) # drawn together
 		way += Vector3.DOWN * 0.8 * _sunk[deck]
-		_ways[i] = _ways[i].slerp(way.normalized(), 1.0 - exp(-delta * (9.0 if burst > 0.5 else 5.5))).normalized()
+		_ways[i] = _ways[i].slerp(way.normalized(), 1.0 - exp(-delta * (3.5 if burst > 0.5 else 4.5))).normalized()
 
 		var on := smoothstep(float(kind) * 0.22 - 0.05, float(kind) * 0.22 + 0.2, show_)
 		var heard := 0.0
@@ -183,8 +183,8 @@ func _move(live: Live, delta: float) -> void:
 			heard = clampf(heard * 1.4, 0.0, 1.0)
 		else:
 			heard = 0.45 + 0.15 * sin(live.clock * 0.6 + i)
-		var want := on * heard * (0.42 + 0.30 * groove + 0.38 * live.kick + 0.9 * burst)
-		want += 1.1 * thrown[deck]
+		var want := on * heard * (0.42 + 0.30 * groove + 0.18 * live.kick + 0.8 * burst)
+		want += 0.55 * thrown[deck]
 		want += 0.5 * live.build * live.build * on
 		want *= 1.0 - 0.85 * clampf(_sunk[deck], 0.0, 1.0)
 		var speed := RISE if want > _powers[i] else FALL

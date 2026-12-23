@@ -131,7 +131,7 @@ vec3 rig_in(vec3 p) {
 		vec3 to = p - fan_at[i].xyz;
 		float off = dot(to, cross(fan_way[i].xyz, fan_side[i].xyz));
 		float angle = atan(dot(to, fan_side[i].xyz), dot(to, fan_way[i].xyz)) / fan_at[i].w;
-		sum += fan_light[i].rgb * exp(-off * off / 0.004) * step(abs(angle), 1.0) * 0.8;
+		sum += fan_light[i].rgb * exp(-off * off / 0.004) * step(abs(angle), 1.0) * 0.35;
 	}
 	return sum;
 }
