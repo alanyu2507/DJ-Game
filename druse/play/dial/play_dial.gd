@@ -5,7 +5,7 @@ extends Node3D
 ## glass_body.gdshader shows inside them, and moves the pieces with the hands.
 
 const MAX_BLOCKS := 16
-const MAX_MARKS := 16
+const MAX_MARKS := 40
 const MAX_LINES := 32
 const BEATS_SHOWN := 8.0
 ## Blocks appear at INNER and reach the port at OUTER, in dial radii.

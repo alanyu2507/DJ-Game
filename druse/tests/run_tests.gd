@@ -8,7 +8,7 @@ var _failures := 0
 
 
 func _init() -> void:
-	for level in LevelList.all():
+	for level in LevelList.all(true):
 		_test_world(level)
 		for pace in 3:
 			var chart := Chart.load_file(level.path, pace)
@@ -22,6 +22,7 @@ func _init() -> void:
 	_test_judging()
 	_test_controls()
 	_test_mixer()
+	_test_arrivals()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -42,10 +43,15 @@ func _test_chart(chart: Chart, pace: String) -> void:
 		for beat in chart.lines(deck, 0.0, chart.length):
 			clean = clean and chart.target(deck, "slider", beat) > Chart.CLOSED
 		_check(clean, "%s: lines fall only on an open deck %d" % [pace, deck])
+		if chart.track:
+			continue
 		for stem in Chart.STEMS:
 			_check(ResourceLoader.exists(chart.decks[deck].stems[stem]), "stem exists: %s" % chart.decks[deck].stems[stem])
 			var stream: AudioStream = load(chart.decks[deck].stems[stem])
 			_check(stream.get_length() >= chart.to_seconds(chart.length + Chart.OUTRO), "stem is long enough: %s %d" % [stem, deck])
+	if chart.track and ResourceLoader.exists(chart.track): # the song itself is not in the repository
+		var stream: AudioStream = load(chart.track)
+		_check(stream.get_length() >= chart.to_seconds(chart.length), "%s: the song is as long as its chart" % pace)
 	_check(absf(chart.to_beats(chart.to_seconds(33.5)) - 33.5) < 1e-6, "beats and seconds agree")
 
 
@@ -84,7 +90,7 @@ func _test_scores(chart: Chart, pace: String) -> void:
 	var perfect := _play(chart, AutoControls.new(chart))
 	_check(perfect.purity() > 0.999, "%s: playing the chart as written is 100%% pure (got %.3f)" % [pace, perfect.purity()])
 	var late := _play(chart, LateControls.new(chart))
-	_check(late.purity() > 0.7 and late.purity() < 0.98, "%s: playing a quarter second late is good, not perfect (got %.2f)" % [pace, late.purity()])
+	_check(late.purity() > 0.7 and late.purity() < 0.99, "%s: playing a tenth of a second late is good, not perfect (got %.2f)" % [pace, late.purity()])
 	var idle := _play(chart, Controls.new())
 	_check(idle.purity() < 0.45, "%s: touching nothing scores under 45%% (got %.2f)" % [pace, idle.purity()])
 	_check(idle.strikes.values().all(func(s: int) -> bool: return s == Session.Line.MISSED), "%s: touching nothing hits no strikes" % pace)
@@ -92,7 +98,7 @@ func _test_scores(chart: Chart, pace: String) -> void:
 
 func _test_paces() -> void:
 	var counts := []
-	for level in LevelList.all():
+	for level in LevelList.all(true):
 		counts.clear()
 		for pace in 3:
 			var chart := Chart.load_file(level.path, pace)
@@ -128,7 +134,7 @@ func _test_shapes() -> void:
 
 
 func _test_judging() -> void:
-	for case in [[0.0, true], [0.4, true], [-0.4, true], [0.5, false], [-0.5, false]]:
+	for case in [[0.0, true], [0.3, true], [-0.3, true], [0.4, false], [-0.4, false]]:
 		var chart := _sample([], [{pace = 0, beat = 8, deck = 1}])
 		var controls := Controls.new()
 		var session := Session.new(chart, controls)
@@ -170,11 +176,29 @@ func _test_controls() -> void:
 	_check(controls.decks[0].knob == 2 and not controls.decks[1].struck, "a press counts once")
 
 
+func _test_arrivals() -> void:
+	for case in [[0.75, 1], [0.25, 0]]:
+		var chart := _sample([_move(0, "wheel", 0.75)])
+		var controls := Controls.new()
+		var session := Session.new(chart, controls)
+		var heard: Array[float] = []
+		session.arrived.connect(func(_deck: int, _control: String) -> void: heard.append(session.beat))
+		controls.decks[0].wheel = case[0]
+		for step in 200:
+			session.update(14.0 + step * 0.02, FRAME)
+		_check(heard.size() == case[1] and (heard.is_empty() or absf(heard[0] - 16.0) < 0.03), "a move that is done in time sounds once, on its beat: %s" % [heard])
+
+
 func _test_mixer() -> void:
+	var chart := _sample([_move(0, "wheel", 0.75)])
+	var session := Session.new(chart, Controls.new())
+	session.controls.decks[0].slider = 0.0
+	session.update(20.0, FRAME)
+	_check(Session.port_open(session.written.decks[0], 2) == 1.0 and session.stem_open(0, 2) == 0.0, "the music follows the chart, whatever the player does")
 	_check(StemMixer.stem_gain(0.0) == 0.0 and StemMixer.stem_gain(1.0) == 1.0, "a stem goes from silent to full")
 
 
-## Follows the chart a quarter of a second late, like a person reacting.
+## Follows the chart a tenth of a second late, like a person reacting.
 class LateControls extends AutoControls:
 	func poll(beat: float, delta: float) -> void:
-		super.poll(beat - 0.5, delta)
+		super.poll(beat - 0.1 * _chart.bpm / 60.0, delta)

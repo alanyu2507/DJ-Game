@@ -4,7 +4,6 @@ extends Control
 
 const SERIF := preload("res://stage/fonts/bodoni-moda.woff2")
 const SANS := preload("res://play/dial/chakra-petch.woff2")
-const STEM_NAMES: Array[String] = ["Bass", "Drums", "Chords", "Air"]
 const PACES: Array[String] = ["Slow", "Club", "Peak"]
 const DECKS: Array[String] = ["Left only", "Both"]
 const PAD_HELP := [
@@ -95,7 +94,7 @@ func _label(font: Font, words: String, spot: Vector2, letter: float, alpha := 1.
 
 
 func _draw_songs() -> void:
-	for deck in 2:
+	for deck in 1 if chart.track else 2: # one song is named once
 		var left := deck == 0
 		var align := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
 		var x := _unit * 0.12 if left else size.x - _unit * 0.12
@@ -111,7 +110,7 @@ func _draw_stems() -> void:
 	for deck in 2:
 		for i in 4:
 			var spot := PlayDial.on_rim(deck, (i + 0.5) * 0.25, 1.17)
-			_label(SERIF, STEM_NAMES[i], _at(spot.x, spot.y) + Vector2(0, _unit * 0.018), 0.058, shown)
+			_label(SERIF, chart.stem_names[i], _at(spot.x, spot.y) + Vector2(0, _unit * 0.018), 0.058, shown)
 
 
 ## One line under the glass, like the label of a piece: what comes next, and in how many beats.

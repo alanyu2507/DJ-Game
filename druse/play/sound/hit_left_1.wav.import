@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://blg6gdunpkj5g"
-path="res://.godot/imported/strike_miss.wav-c3a544900095360f23191dbaee3d43fa.sample"
+uid="uid://cyjhm0bjn15ku"
+path="res://.godot/imported/hit_left_1.wav-0e0be001ccb63d58c123747c13c3a46d.sample"
 
 [deps]
 
-source_file="res://play/sound/strike_miss.wav"
-dest_files=["res://.godot/imported/strike_miss.wav-c3a544900095360f23191dbaee3d43fa.sample"]
+source_file="res://play/sound/hit_left_1.wav"
+dest_files=["res://.godot/imported/hit_left_1.wav-0e0be001ccb63d58c123747c13c3a46d.sample"]
 
 [params]
 

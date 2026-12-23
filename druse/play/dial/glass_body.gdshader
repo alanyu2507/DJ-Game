@@ -28,7 +28,7 @@ uniform vec4 stem_hues[4] : source_color;
 
 // The game, filled in by play_dial.gd every frame.
 const int MAX_BLOCKS = 16;
-const int MAX_MARKS = 16;
+const int MAX_MARKS = 40;
 const int MAX_LINES = 32;
 uniform float beat = 0.0;
 uniform float beats_shown = 8.0;

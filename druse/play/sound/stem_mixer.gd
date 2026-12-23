@@ -1,7 +1,8 @@
 class_name StemMixer
 extends Node
-## Eight stems on one clock, mixed live by the player's ports. The knob is each deck's
-## filter: low is muffled, medium is the full sound, high is thin and bright.
+## Plays the music and the sounds of the player's hits. The music never depends on the
+## player: a song plays untouched, and a mix of eight stems plays as its chart was written
+## (there the knob is each deck's filter: low is muffled, medium full, high thin and bright).
 
 const LOWPASS_HZ: Array[float] = [650.0, 20000.0, 20000.0]
 ## 5 Hz, because even a cutoff at 20 Hz takes weight from the kick.
@@ -15,11 +16,17 @@ const SMOOTHING := 25.0
 ## The drawn clock leans towards the sound card's by this share per second.
 const CLOCK_PULL := 6.0
 const CLOCK_JUMP := 0.06
+const HIT_DB := -3.0
 
 var _players: Array = [[], []]
 var _filters: Array = [[], []]
-var _bells: Array[AudioStreamPlayer] = []
-var _thud := AudioStreamPlayer.new()
+var _song: AudioStreamPlayer
+## What is playing now: the song, or the eight stems.
+var _sources: Array[AudioStreamPlayer] = []
+## Per deck, for a clean hit and for one a little off.
+var _hits: Array = []
+var _arrival: AudioStreamPlayer
+var _thud: AudioStreamPlayer
 var _seconds := 0.0
 var _recording := OS.has_feature("movie")
 
@@ -42,14 +49,25 @@ func _ready() -> void:
 		_filters[deck] = [low, high]
 		for stem in Chart.STEMS:
 			_players[deck].append(_player("Deck%d" % deck))
-		var bell := _player("Master")
-		bell.stream = load("res://play/sound/strike_%s.wav" % ["a", "b"][deck])
-		bell.volume_db = -9.0
-		bell.max_polyphony = 4
-		_bells.append(bell)
-	_thud = _player("Master")
-	_thud.stream = load("res://play/sound/strike_miss.wav")
-	_thud.volume_db = -14.0
+		_hits.append([_effect(["hit_left_1", "hit_left_2", "hit_left_3"] if deck == 0 else ["hit_right_1", "hit_right_2", "hit_right_3"], HIT_DB),
+			_effect(["hit_soft"], HIT_DB - 4.0)])
+	_song = _player("Master")
+	_arrival = _effect(["arrive"], HIT_DB - 5.0)
+	_thud = _effect(["miss"], HIT_DB - 9.0)
+
+
+## A short sound with slight changes each time, so repeats don't sound like a machine.
+func _effect(files: Array, db: float) -> AudioStreamPlayer:
+	var random := AudioStreamRandomizer.new()
+	random.random_pitch = 1.03
+	random.random_volume_offset_db = 0.8
+	for file: String in files:
+		random.add_stream(-1, load("res://play/sound/%s.wav" % file))
+	var player := _player("Master")
+	player.stream = random
+	player.volume_db = db
+	player.max_polyphony = 6
+	return player
 
 
 func _bus(title: String) -> int:
@@ -71,45 +89,55 @@ func _player(bus: String) -> AudioStreamPlayer:
 
 
 func load_chart(chart: Chart) -> void:
+	_sources.clear()
+	if chart.track:
+		_song.stream = load(chart.track)
+		_sources.append(_song)
+		return
 	for deck in 2:
 		for i in Chart.STEMS.size():
 			_players[deck][i].stream = load(chart.decks[deck].stems[Chart.STEMS[i]])
+			_sources.append(_players[deck][i])
 
 
 ## The audio thread is held while the eight players start, so they share one first sample.
 func play(from := 0.0) -> void:
 	_seconds = from
 	AudioServer.lock()
-	for player: AudioStreamPlayer in _stems():
-		player.volume_linear = 0.0
+	for player in _sources:
+		player.volume_linear = 1.0 if player == _song else 0.0
 		player.stream_paused = false
 		player.play(from)
 	AudioServer.unlock()
 
 
 func stop() -> void:
-	for player: AudioStreamPlayer in _stems():
+	for player in _sources:
 		player.stop()
 
 
 func set_paused(paused: bool) -> void:
 	AudioServer.lock()
-	for player: AudioStreamPlayer in _stems():
+	for player in _sources:
 		player.stream_paused = paused
 	AudioServer.unlock()
 
 
 func is_playing() -> bool:
-	return _players[0][0].playing
+	return _sources[0].playing
 
 
-func strike(deck: int, hit: bool) -> void:
-	(_bells[deck] if hit else _thud).play()
+func strike(deck: int, hit: bool, clean: bool) -> void:
+	(_hits[deck][0 if clean else 1] if hit else _thud).play()
+
+
+func arrive() -> void:
+	_arrival.play()
 
 
 ## Song position coming out of the speakers now, smoothed so the picture glides.
 func advance(delta: float) -> float:
-	var heard: float = _players[0][0].get_playback_position()
+	var heard: float = _sources[0].get_playback_position()
 	if not _recording:
 		heard += AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
 	_seconds += delta
@@ -121,23 +149,25 @@ func advance(delta: float) -> float:
 ## Largest distance between any two stems, in seconds. Stays 0 when they are locked.
 func spread() -> float:
 	AudioServer.lock() # or the audio thread moves some of them on while we look
-	var at := _stems().map(func(p: AudioStreamPlayer) -> float: return p.get_playback_position())
+	var at := _sources.map(func(p: AudioStreamPlayer) -> float: return p.get_playback_position())
 	AudioServer.unlock()
 	return at.max() - at.min()
 
 
 func apply(session: Session, delta: float) -> void:
+	if session.chart.track:
+		return
 	var blend := 1.0 - exp(-SMOOTHING * delta)
 	var ending := clampf((session.chart.length + Chart.OUTRO - session.beat) / Chart.OUTRO, 0.0, 1.0)
 	for deck in 2:
-		var knob := session.controls.decks[deck].knob
+		var knob := session.written.decks[deck].knob
 		_glide(_filters[deck][0], LOWPASS_HZ[knob], blend)
 		_glide(_filters[deck][1], HIGHPASS_HZ[knob], blend)
 		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Deck%d" % deck), 0,
 			_filters[deck][0].cutoff_hz < LOWPASS_OFF_HZ)
 		for stem in Chart.STEMS.size():
 			var player: AudioStreamPlayer = _players[deck][stem]
-			var gain := stem_gain(session.stem_open(deck, stem)) * KNOB_GAIN[knob] * ending
+			var gain := stem_gain(Session.port_open(session.written.decks[deck], stem)) * KNOB_GAIN[knob] * ending
 			player.volume_linear = lerpf(player.volume_linear, gain, blend)
 
 
@@ -149,6 +179,3 @@ static func stem_gain(open: float) -> float:
 func _glide(filter: AudioEffectFilter, hz: float, blend: float) -> void:
 	filter.cutoff_hz *= pow(hz / filter.cutoff_hz, blend)
 
-
-func _stems() -> Array:
-	return _players[0] + _players[1]

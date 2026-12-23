@@ -23,8 +23,12 @@ shrunk (`stage/sharpness.gd`). Keys 1 to 4 fix that at 1x, 1.25x, 1.5x or 2x; 0 
 
 ## How a level works
 
-A level is a DJ mix of real songs. `play/levels/NAME.json` holds the moves and strikes,
-written by hand. The same moves draw the dial, set the sound and score the player. Falling
+The player never changes the music. Hitting something on time adds a sound of its own
+(`tools/build_hits.py`): a stroke for a strike, a small tick when a move lands on its beat.
+
+A level is either one finished song that plays untouched (see "A level from one song") or a DJ mix
+of two. In a mix, `play/levels/NAME.json` holds the moves and strikes, written by hand, and the same
+moves draw the dial, mix the music and score the player. Falling
 lines and crystal light come from the songs themselves (`NAME.music.json`, measured by
 `tools/build_level.py`). `play/chart/chart_rules.gd` holds the design rules and the tests enforce them:
 
@@ -35,6 +39,21 @@ lines and crystal light come from the songs themselves (`NAME.music.json`, measu
 A new level: split both songs with `tools/build_stems.py`, write the chart, then run
 `tools/build_level.py`. Both songs must share a tempo; stretch one first if needed:
 `ffmpeg -i in.flac -af rubberband=tempo=1.0416667 out.flac` took "aestate" from 120 to 125 BPM.
+
+## A level from one song
+
+```
+ffmpeg -i SONG.mp3 -ar 44100 -ac 2 song.wav
+python tools/build_stems.py --vocals song.wav MODEL_DIR STEMS
+python tools/build_song.py tools/songs/NAME.json song.wav STEMS
+```
+
+`tools/songs/NAME.json` is the song sheet, written by hand: tempo, where bar 1 starts, and for each
+section which parts of the song each hand follows. The script picks the notes from what those parts
+really play. Every pace has its own notes. The stems are only listened to; the game plays the song file.
+
+The song goes to `play/levels/songs/`, which git ignores: these songs belong to someone else and must
+not be pushed. Without the file the level is missing from the menu, and the tests still check its chart.
 
 ## Making a level
 
@@ -86,7 +105,7 @@ level and measure it, see `tests/check_flashes.py`.
 ## Layout
 
 - `play/`: the game. `world.gd`, `live.gd`, `palette.gd` are what a level's world builds on. `chart/` level data and rules, `controls/` input (a new controller is a new
-  subclass of `Controls`), `sound/` the live stem mixer, `dial/` the glass you play on, `session.gd` scoring.
+  subclass of `Controls`), `sound/` the music and hit sounds, `dial/` the glass you play on, `session.gd` scoring.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
 - `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
 - `worlds/ink/`: ink hands and wings on white paper. The pipeline is described at the top of `ink_world.gd`.
@@ -105,7 +124,7 @@ python tools/build_rocks.py
 python tools/build_corals.py
 python tools/build_textures.py
 node tools/build_print.mjs <folder with the unpacked @fontsource packages>
-python tools/build_strikes.py
+python tools/build_hits.py
 python tools/build_hand.py
 ```
 

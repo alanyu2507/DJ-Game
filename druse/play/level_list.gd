@@ -1,6 +1,7 @@
 class_name LevelList
 extends RefCounted
-## The levels in the game: every chart in play/levels/, sorted by its "order".
+## The levels in the game: every chart in play/levels/, sorted by its "order". A level of one
+## song only shows up when the song's file is there, because those files stay out of the repository.
 
 const FOLDER := "res://play/levels/"
 
@@ -14,7 +15,7 @@ class Entry:
 	var world: String
 
 
-static func all() -> Array[Entry]:
+static func all(with_missing_songs := false) -> Array[Entry]:
 	var found: Array[Entry] = []
 	for file in DirAccess.get_files_at(FOLDER):
 		if not file.ends_with(".json") or file.ends_with(".music.json"):
@@ -22,6 +23,8 @@ static func all() -> Array[Entry]:
 		var data = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + file))
 		if not data is Dictionary:
 			push_error("Invalid level: %s" % file)
+			continue
+		if data.has("track") and not with_missing_songs and not ResourceLoader.exists(data.track):
 			continue
 		var entry := Entry.new()
 		entry.id = file.get_basename()

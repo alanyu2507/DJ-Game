@@ -27,6 +27,8 @@ const PROGRAM := [
 	[284, 0, 0.62, 0.0, 0.0],
 ]
 const EASE := 12.0
+## Beats in the level the program was written for; longer songs stretch it.
+const WRITTEN_FOR := 288.0
 
 var _view := SubViewport.new()
 var _eye := Camera3D.new()
@@ -174,7 +176,7 @@ func pose(live: Live, delta: float) -> void:
 	_dot_paint.set_shader_parameter("focus", _eye.position.z + 2.5)
 	var step := clampf(live.beat - _last_beat, 0.0, 1.0)
 	_last_beat = live.beat
-	var now := _program(live.beat if live.playing else -90.0)
+	var now := _program(live.beat * WRITTEN_FOR / live.chart.length if live.playing else -90.0)
 	var push := 1.0 + 1.5 * live.drop + 0.6 * live.build
 	_flow += step * push
 	_travel += step * lerpf(0.0, 0.5 + 1.5 * live.drop, now.open)

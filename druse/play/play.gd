@@ -76,6 +76,7 @@ func start(watch: bool, from_beat := -INF) -> void:
 	_session = Session.new(_chart, AutoControls.new(_chart) if watch else _player, _text.both_decks or watch)
 	_session.struck.connect(_on_struck)
 	_session.lined.connect(_on_lined)
+	_session.arrived.connect(func(_deck: int, _control: String) -> void: _mixer.arrive())
 	_text.session = _session
 	_text.watching = watch
 	_text.paused = false
@@ -103,8 +104,16 @@ func _finish() -> void:
 		_text.result = ["Mixed", "That was the set as written. Your turn."]
 	else:
 		var verdict := "A flawless blend" if purity >= 90 else ("A clean mix" if purity >= 70 else "Rough, with a gem in it")
-		_text.result = [verdict, "%d%% pure, longest clean run %d beats" % [purity, int(_session.best_run)]]
+		_text.result = [verdict, "%d%% pure, longest clean run %d beats, %s" % [purity, int(_session.best_run), _timing()]]
 	_show_menu()
+
+
+## Tells the player how to adjust, or that their screen or headphones add a delay.
+func _timing() -> String:
+	var ms := roundi(_session.drift() * 1000.0)
+	if absi(ms) < 15:
+		return "hits right on the beat"
+	return "hits %d ms %s on average" % [absi(ms), "late" if ms > 0 else "early"]
 
 
 func _set_paused(paused: bool) -> void:
@@ -114,7 +123,7 @@ func _set_paused(paused: bool) -> void:
 
 
 func _on_struck(deck: int, hit: bool) -> void:
-	_mixer.strike(deck, hit)
+	_mixer.strike(deck, hit, _session.clean)
 	_world.on_strike(deck, hit)
 	if not hit:
 		_live.miss_flash[deck] = 1.0

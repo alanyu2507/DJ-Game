@@ -3,10 +3,14 @@ extends RefCounted
 ## One level: a DJ mix written as moves of the wheel, slider and knob, plus strikes.
 ## The same moves draw the dial, mix the stems and score the player.
 ##
+## A level can also be one finished song (`track`), which plays untouched. Both decks then
+## follow stems of that song, and each pace has its own moves and strikes.
+##
 ## Time is in beats. Wheel and slider run from 0 to 1 along the dial's rim, where each
 ## quarter belongs to one stem. The knob is 0, 1 or 2 (low, medium, high).
 
 const STEMS: Array[String] = ["bass", "drums", "chords", "air"]
+const STEM_NAMES: Array[String] = ["Bass", "Drums", "Chords", "Air"]
 const CONTROLS: Array[String] = ["wheel", "slider", "knob"]
 const BEATS_PER_BAR := 4
 ## How much longer or shorter a move takes at each pace: slow, club, peak.
@@ -39,6 +43,9 @@ var bpm := 120.0
 var length := 0.0
 ## Beats of music before beat 0, for getting the hands in place.
 var lead_in := 0.0
+## The song's file if the level is one song, else "".
+var track := ""
+var stem_names := STEM_NAMES
 ## Per deck: { song, artist, stems: { name: path }, start: { wheel, slider, knob } }
 var decks: Array = []
 var moves: Array[Move] = []
@@ -71,6 +78,9 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 	chart.length = data.bars * BEATS_PER_BAR
 	chart.lead_in = data.get("lead_in", 0.0)
 	chart.decks = data.decks
+	chart.track = data.get("track", "")
+	if data.has("stem_names"):
+		chart.stem_names = Array(data.stem_names, TYPE_STRING, "", null)
 	chart.drops.assign(data.get("drops", []))
 	chart.drops.sort()
 	chart.levels = music.get("levels", [])
@@ -81,19 +91,24 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 			for beat: float in music.hits[deck][stem]:
 				beats[beat] = true
 			chart.hits[deck][stem] = beats
-	for row in data.moves:
-		if row.pace > pace:
+	if chart.track and chart.levels.size() == 1: # both decks follow the same song
+		chart.levels.append(chart.levels[0])
+		chart.hits[1] = chart.hits[0]
+	var own: Dictionary = data.paces[pace] if data.has("paces") else data
+	var stretch := 1.0 if data.has("paces") else PACE_TIME[pace]
+	for row in own.moves:
+		if row.get("pace", 0) > pace:
 			continue
 		var move := Move.new()
 		move.deck = int(row.deck)
 		move.control = row.control
 		move.end = row.bar * BEATS_PER_BAR
-		move.start = move.end - row.takes * PACE_TIME[pace] * BEATS_PER_BAR
+		move.start = move.end - row.takes * stretch * BEATS_PER_BAR
 		move.to = row.to
 		move.cue = row.cue
 		chart.moves.append(move)
-	for row in data.strikes:
-		if row.pace > pace:
+	for row in own.strikes:
+		if row.get("pace", 0) > pace:
 			continue
 		var strike := Strike.new()
 		strike.deck = int(row.deck)
@@ -216,3 +231,8 @@ func to_beats(seconds: float) -> float:
 
 func to_seconds(beat: float) -> float:
 	return (beat + lead_in) * 60.0 / bpm
+
+
+## Length of a number of beats.
+func seconds(beats: float) -> float:
+	return beats * 60.0 / bpm

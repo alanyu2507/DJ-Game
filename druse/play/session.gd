@@ -4,9 +4,14 @@ extends RefCounted
 
 signal struck(deck: int, hit: bool)
 signal lined(deck: int, caught: bool)
+## A move ended and the player was there in time.
+signal arrived(deck: int, control: String)
 
-const STRIKE_WINDOW := 0.42
-const STRIKE_CLEAN := 0.2
+## Seconds a press may be off the beat, and how close counts as clean.
+const STRIKE_WINDOW := 0.17
+const STRIKE_CLEAN := 0.07
+## Seconds after the end of a move in which arriving still counts as on time.
+const ARRIVAL_WINDOW := 0.15
 ## A port this close to its block is eased onto it, so a thumb needn't be exact. Only
 ## while the block is steady: during a move it would carry the port along by itself.
 const MAGNET_REACH := 0.1
@@ -28,6 +33,12 @@ var scored := [true, true]
 var lines: Array[Dictionary] = [{}, {}]
 ## Strike -> Line
 var strikes := {}
+## The chart played as written. The music follows this, never the player.
+var written: AutoControls
+## Was the last press that hit something a clean one?
+var clean := false
+## Seconds each hit was early (negative) or late.
+var offsets := PackedFloat32Array()
 var run := 0.0
 var best_run := 0.0
 
@@ -35,6 +46,7 @@ var _sum := 0.0
 var _count := 0.0
 var _marked_until := 0.0
 var _auto: AutoControls
+var _arrivals: Array[Chart.Move] = []
 
 
 func _init(new_chart: Chart, new_controls: Controls, both_decks := true) -> void:
@@ -42,6 +54,10 @@ func _init(new_chart: Chart, new_controls: Controls, both_decks := true) -> void
 	controls = new_controls
 	controls.reset(chart)
 	beat = -chart.lead_in
+	written = AutoControls.new(chart)
+	for move in chart.moves:
+		_arrivals.append(move)
+	_arrivals.sort_custom(func(a: Chart.Move, b: Chart.Move) -> bool: return a.end < b.end)
 	scored[1] = both_decks
 	if not both_decks:
 		_auto = AutoControls.new(chart)
@@ -52,6 +68,7 @@ func skip_to(new_beat: float) -> void:
 	for strike in chart.strikes:
 		if strike.beat < new_beat:
 			strikes[strike] = Line.CAUGHT
+	_arrivals = _arrivals.filter(func(move: Chart.Move) -> bool: return move.end >= new_beat)
 	beat = new_beat
 	_marked_until = floorf(maxf(beat, 0.0) * 2.0)
 
@@ -60,6 +77,7 @@ func update(new_beat: float, delta: float) -> void:
 	var before := beat
 	beat = maxf(new_beat, beat)
 	controls.poll(beat, delta)
+	written.poll(beat, delta)
 	if _auto:
 		_auto.poll(beat, delta)
 		controls.decks[1] = _auto.decks[1]
@@ -67,8 +85,23 @@ func update(new_beat: float, delta: float) -> void:
 		_pull(deck, delta)
 		_judge_lines(deck, before)
 		_judge_strikes(deck)
+	_judge_arrivals()
 	if beat >= 0.0:
 		_judge_ports()
+
+
+## Being in place when a move ends is heard on that very beat.
+func _judge_arrivals() -> void:
+	var waiting: Array[Chart.Move] = []
+	while not _arrivals.is_empty() and _arrivals[0].end <= beat:
+		var move: Chart.Move = _arrivals.pop_front()
+		var there := controls.decks[move.deck].knob == int(move.to) if move.control == "knob" \
+			else absf(controls.decks[move.deck].get(move.control) - move.to) < MAGNET_REACH
+		if there:
+			arrived.emit(move.deck, move.control)
+		elif chart.seconds(beat - move.end) < ARRIVAL_WINDOW:
+			waiting.append(move)
+	_arrivals = waiting + _arrivals
 
 
 func _pull(deck: int, delta: float) -> void:
@@ -97,7 +130,7 @@ func _judge_strikes(deck: int) -> void:
 	for strike in chart.strikes:
 		if strike.deck != deck or strikes.has(strike):
 			continue
-		var off := beat - strike.beat
+		var off := chart.seconds(beat - strike.beat)
 		if off < -STRIKE_WINDOW:
 			break
 		if off > STRIKE_WINDOW:
@@ -107,8 +140,10 @@ func _judge_strikes(deck: int) -> void:
 		elif press:
 			press = false
 			strikes[strike] = Line.CAUGHT
+			clean = absf(off) < STRIKE_CLEAN
 			if scored[deck]:
-				_mark(1.0 if absf(off) < STRIKE_CLEAN else 0.6, STRIKE_WEIGHT)
+				offsets.append(off)
+				_mark(1.0 if clean else 0.6, STRIKE_WEIGHT)
 			struck.emit(deck, true)
 	if press:
 		struck.emit(deck, false)
@@ -146,9 +181,12 @@ func overlap(deck: int) -> float:
 	return 1.0 if either < 0.01 else both / either
 
 
-## How far the player's port is open onto one stem, 0..1. This is its volume.
+## How far the player's port is open onto one stem, 0..1. The lights follow it.
 func stem_open(deck: int, stem: int) -> float:
-	var hand := controls.decks[deck]
+	return port_open(controls.decks[deck], stem)
+
+
+static func port_open(hand: Controls.Deck, stem: int) -> float:
 	var port := Chart.span(hand.wheel, hand.slider)
 	return clampf((minf(port.y, (stem + 1) * 0.25) - maxf(port.x, stem * 0.25)) * 4.0, 0.0, 1.0)
 
@@ -166,3 +204,11 @@ func _mark(credit: float, weight := 1.0) -> void:
 ## 0..1, and 1 before anything was scored.
 func purity() -> float:
 	return _sum / _count if _count > 0.0 else 1.0
+
+
+## Average seconds the hits were early (negative) or late.
+func drift() -> float:
+	var sum := 0.0
+	for off in offsets:
+		sum += off
+	return sum / maxf(offsets.size(), 1.0)
