@@ -7,7 +7,9 @@ extends Node3D
 const MAX_BLOCKS := 16
 const MAX_MARKS := 40
 const MAX_LINES := 32
+## Beats a note is on its way. Songs have more and slower beats than the mixes, so they get more room.
 const BEATS_SHOWN := 8.0
+const BEATS_SHOWN_SONG := 5.0
 ## Blocks appear at INNER and reach the port at OUTER, in dial radii.
 const INNER := 0.30
 const OUTER := 0.86
@@ -32,6 +34,7 @@ var _sparks := Vector2.ZERO
 var _match := Vector2.ONE
 var _strength := Vector2.ZERO
 var _cloud := 0.0
+var _shown := BEATS_SHOWN
 var _showing := 0.0
 var _playing := false
 var _halves: Array[MeshInstance3D] = []
@@ -93,8 +96,8 @@ static func on_rim(deck: int, at: float, radius: float) -> Vector2:
 	return Vector2(sin(angle) * (1.0 if deck == 1 else -1.0), -cos(angle)) * radius
 
 
-static func radius_at(beats_away: float) -> float:
-	return OUTER - (OUTER - INNER) * clampf(beats_away / BEATS_SHOWN, 0.0, 1.0)
+func _radius_at(beats_away: float) -> float:
+	return OUTER - (OUTER - INNER) * clampf(beats_away / _shown, 0.0, 1.0)
 
 
 ## Empties the glass for the menu, or brings the game back.
@@ -148,7 +151,9 @@ func show_session(session: Session, energy: PackedFloat32Array, delta: float) ->
 func _draw_mix(session: Session) -> void:
 	var chart := session.chart
 	var now := session.beat
-	var far := now + BEATS_SHOWN
+	_shown = BEATS_SHOWN_SONG if chart.track else BEATS_SHOWN
+	glass.set_shader_parameter("beats_shown", _shown)
+	var far := now + _shown
 	var blocks := PackedVector4Array()
 	var strikes := PackedVector4Array()
 	var nexts := PackedVector4Array()
@@ -162,14 +167,14 @@ func _draw_mix(session: Session) -> void:
 				continue
 			var open := chart.opening(deck, (near + end) * 0.5)
 			if open.y - open.x > 0.02:
-				blocks.append(Vector4(open.x + side, open.y + side, radius_at(end - now), radius_at(near - now)))
+				blocks.append(Vector4(open.x + side, open.y + side, _radius_at(end - now), _radius_at(near - now)))
 		nexts.append(_next_place(chart, deck, now))
 		for strike in chart.strikes:
 			var state: int = session.strikes.get(strike, Session.Line.WAITING)
 			if strike.deck != deck or state == Session.Line.CAUGHT or strike.beat >= far or strike.beat < now - 0.5:
 				continue
 			var open := chart.opening(deck, strike.beat)
-			strikes.append(Vector4(open.x + side, open.y + side, radius_at(strike.beat - now),
+			strikes.append(Vector4(open.x + side, open.y + side, _radius_at(strike.beat - now),
 				0.3 if state == Session.Line.MISSED else clampf((far - strike.beat) * 2.0, 0.0, 1.0)))
 	_send("block", blocks, MAX_BLOCKS)
 	_send("strike", strikes, MAX_MARKS)
