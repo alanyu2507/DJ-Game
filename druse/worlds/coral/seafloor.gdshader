@@ -1,7 +1,7 @@
 // Everything far behind the coral: deep water, the living fan pattern (reaction.glsl) in
 // stippled blue, a fine grid and rings of sound.
 shader_type spatial;
-render_mode unshaded, shadows_disabled, fog_disabled, depth_draw_never;
+render_mode unshaded, shadows_disabled, fog_disabled;
 
 #include "scan.gdshaderinc"
 
