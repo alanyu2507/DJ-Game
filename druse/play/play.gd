@@ -147,9 +147,10 @@ func _process(delta: float) -> void:
 
 func _advance(delta: float) -> void:
 	var beat := _chart.to_beats(_mixer.advance(delta))
-	if beat >= _until:
+	var over := beat >= _chart.length + Chart.OUTRO or not _mixer.is_playing()
+	if beat >= _until or (over and _until < INF):
 		get_tree().quit()
-	if beat >= _chart.length + Chart.OUTRO or not _mixer.is_playing():
+	if over:
 		_finish()
 		return
 	_session.update(beat, delta)
