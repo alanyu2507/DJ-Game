@@ -150,10 +150,10 @@ func _wrap(words: String, letter: float, width: float) -> Array[String]:
 
 ## A soft patch of the halo's color, for words over a busy part of the world.
 func _cushion(middle: Vector2, width: float, alpha: float) -> void:
-	for i in 6:
-		_patch.set_corner_radius_all(int(_unit * 0.06))
-		_patch.bg_color = Color(_behind, 0.13 * alpha)
-		var room := Vector2(width + _unit * 0.03 * i, _unit * (0.055 + 0.014 * i))
+	for i in 16:
+		var room := Vector2(width + _unit * 0.012 * i, _unit * (0.05 + 0.006 * i))
+		_patch.set_corner_radius_all(int(room.y * 0.5))
+		_patch.bg_color = Color(_behind, 0.05 * alpha)
 		draw_style_box(_patch, Rect2(middle - room * 0.5, room))
 
 
