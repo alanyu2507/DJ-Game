@@ -16,7 +16,9 @@ const SMOOTHING := 25.0
 ## The drawn clock leans towards the sound card's by this share per second.
 const CLOCK_PULL := 6.0
 const CLOCK_JUMP := 0.06
-const HIT_DB := -3.0
+const HIT_DB := -4.0
+## Finished songs are mastered as loud as they go, so they leave some room for the hits.
+const SONG_DB := -5.0
 
 var _players: Array = [[], []]
 var _filters: Array = [[], []]
@@ -52,8 +54,8 @@ func _ready() -> void:
 		_hits.append([_effect(["hit_left_1", "hit_left_2", "hit_left_3"] if deck == 0 else ["hit_right_1", "hit_right_2", "hit_right_3"], HIT_DB),
 			_effect(["hit_soft"], HIT_DB - 4.0)])
 	_song = _player("Master")
-	_arrival = _effect(["arrive"], HIT_DB - 5.0)
-	_thud = _effect(["miss"], HIT_DB - 9.0)
+	_arrival = _effect(["arrive"], HIT_DB - 7.0)
+	_thud = _effect(["miss"], HIT_DB - 11.0)
 
 
 ## A short sound with slight changes each time, so repeats don't sound like a machine.
@@ -105,7 +107,7 @@ func play(from := 0.0) -> void:
 	_seconds = from
 	AudioServer.lock()
 	for player in _sources:
-		player.volume_linear = 1.0 if player == _song else 0.0
+		player.volume_linear = db_to_linear(SONG_DB) if player == _song else 0.0
 		player.stream_paused = false
 		player.play(from)
 	AudioServer.unlock()

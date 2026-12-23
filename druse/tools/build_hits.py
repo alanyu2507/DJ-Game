@@ -37,8 +37,8 @@ def hit(seed, tone, glass=1.0):
     snap = noise(rng, seconds, 1100 * tone, 6500 * tone) * (np.exp(-t * 62) + 0.5 * np.exp(-np.abs(t - 0.011) * 500))
     splinter = sum(np.sin(2 * np.pi * f * tone * rng.uniform(0.98, 1.02) * t + rng.uniform(0, 6)) * np.exp(-t * d)
                    for f, d in ((3170, 70), (4730, 85), (6910, 110), (8840, 130)))
-    wave = 0.7 * click + 0.75 * snap + 0.13 * glass * splinter + 0.8 * punch(t, 260 * tone, 88 * tone, 26)
-    return finish(np.tanh(wave * 1.5), 0.89)
+    wave = 1.0 * click + 1.9 * snap + 0.2 * glass * splinter + 0.55 * punch(t, 260 * tone, 88 * tone, 30)
+    return finish(np.tanh(wave * 1.8), 0.89)
 
 
 def arrive(seed):
