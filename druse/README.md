@@ -58,6 +58,18 @@ Set on the world's root in the inspector:
 - `environment`: switches the studio's light, sky and paper backdrop off and uses this. Bring
   your own lights and background; don't add a WorldEnvironment node.
 
+### Light
+
+Give the world a `LightRig` node (`stage/light_rig.gd`), list the materials that show its beams in
+`lit`, call `play(live, delta)` from `pose`, and pass on `on_strike`, `on_line` and `use_detail`. Its
+lamps are real `SpotLight3D`s, so lit materials and the dial answer by themselves. Unlit shaders
+include `stage/light_rig.gdshaderinc`: `rig_air` is the beams in the air along a ray, `rig_on` what
+lands on a surface, `rig_in` what passes through a point. Colors, places and power are set per world.
+Don't name a local variable like one of the world's uniforms; Godot mixes them up across includes.
+
+Set `night` (0 to 1) in `pose` when the world goes dark: the studio light and the words follow. The
+lens widens at drops (`stage/stage.gd`), so read the camera's position and `fov`, don't assume them.
+
 The dial's glass shows what was drawn in the opaque pass. Transparent and additive things are missing
 from it. A shader with `depth_draw_never` counts as transparent too. If they matter, draw the world into a SubViewport and show that on an opaque sheet behind
 the dial, which also makes feedback trails possible.
@@ -80,22 +92,33 @@ godot --headless --path druse --import
 godot --headless --path druse -s tests/run_tests.gd
 ```
 
+Levels that glitch or flash also need a check against photosensitive seizures. Record the
+level and measure it, see `tests/check_flashes.py`.
+
 ## Layout
 
 - `play/`: the game. `world.gd`, `live.gd`, `palette.gd` are what a level's world builds on. `chart/` level data and rules, `controls/` input (a new controller is a new
   subclass of `Controls`), `sound/` the live stem mixer, `dial/` the glass you play on, `session.gd` scoring.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
 - `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
-- `tools/`: builds the rock meshes, textures and dial print. Nothing is drawn by hand or downloaded.
+- `worlds/ink/`: ink hands and wings on white paper. The pipeline is described at the top of `ink_world.gd`.
+- `worlds/coral/`: the reef level. Each stem is a coral colony (`coral.gdshader`) that grows while it is heard.
+  `reaction.gd` and `reaction.glsl` run a live reaction-diffusion pattern on the graphics card for the fan
+  behind it, `scan.gdshaderinc` holds the scanner's looks, `scanner_hud.gd` draws marks, windows and meters.
+- `worlds/particles/`: threads, a wireframe and up to a million dots, for the level "Particles". `PROGRAM` in
+  `particle_world.gd` says which form the cloth takes from which beat; `motion.gdshaderinc` holds the forms.
+- `tools/`: builds the rock and coral meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art
 
 ```
 pip install numpy numba scipy scikit-image shapely OpenEXR fast-simplification pillow
 python tools/build_rocks.py
+python tools/build_corals.py
 python tools/build_textures.py
 node tools/build_print.mjs <folder with the unpacked @fontsource packages>
 python tools/build_strikes.py
+python tools/build_hand.py
 ```
 
 The pane outlines live in `panes()` in `build_textures.py`; the print in `build_print.mjs` follows them.

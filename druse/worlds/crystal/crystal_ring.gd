@@ -27,20 +27,78 @@ const SCENERY := [
 
 ## Full loudness stops short of the shader's full glow, which would wash out the facets.
 const GLOW := 0.62
+const SHARDS: Array[int] = [140, 320, 640]
 
 @export var world: PackedScene
 @export var drift := 1.0
+
+@onready var _rig: LightRig = $LightRig
 
 var _rocks: Array[Node3D] = []
 var _rest: Array[Transform3D] = []
 var _meshes: Array = []
 var _material: ShaderMaterial
+var _shards := MultiMeshInstance3D.new()
+var _glass := ShaderMaterial.new()
+var _drifted := 0.0
+var _spun := 0.0
 
 
 func _ready() -> void:
 	var source: CrystalWorld = world.instantiate()
 	_material = source.material
 	source.free()
+	_glass.shader = load("res://worlds/crystal/shards.gdshader")
+	_shards.material_override = _glass
+	_shards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shards.custom_aabb = AABB(Vector3(-9, -6, -9), Vector3(18, 12, 12))
+	add_child(_shards)
+	_rig.lit = [_material, _glass, stage.paper()]
+	_scatter(SHARDS[detail])
+
+
+## Hangs splinters all through the hall, most of them small.
+func _scatter(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_custom_data = true
+	many.mesh = _splinter()
+	many.instance_count = count
+	for i in count:
+		var at := Vector3(rng.randf_range(-4.6, 4.6), rng.randf_range(-2.7, 2.7), rng.randf_range(-7.6, 1.0))
+		many.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
+		many.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), lerpf(0.014, 0.10, pow(rng.randf(), 4.0))))
+	_shards.multimesh = many
+
+
+## A long six-sided crystal with flat faces.
+static func _splinter() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_smooth_group(-1)
+	for i in 6:
+		var a := Vector3(cos(TAU * i / 6.0) * 0.42, 0.35, sin(TAU * i / 6.0) * 0.42)
+		var b := Vector3(cos(TAU * (i + 1) / 6.0) * 0.42, 0.35, sin(TAU * (i + 1) / 6.0) * 0.42)
+		var down := Vector3(0, 1.1, 0)
+		for corner: Vector3 in [Vector3(0.1, 1.0, 0), a, b, a, a - down, b, b, a - down, b - down, b - down, a - down, Vector3(0, -1.5, 0.05)]:
+			surface.add_vertex(corner)
+	surface.generate_normals()
+	return surface.commit()
+
+
+func use_detail() -> void:
+	_rig.use_detail(detail)
+	_scatter(SHARDS[detail])
+
+
+func on_strike(deck: int, hit: bool) -> void:
+	_rig.on_strike(deck, hit)
+
+
+func on_line(deck: int, caught: bool) -> void:
+	_rig.on_line(deck, caught)
 
 
 func arrange(camera: Camera3D) -> void:
@@ -77,7 +135,16 @@ func _add(eye: Vector3, spot: Vector3, size: float, mesh_name: String, turn: Vec
 	_meshes.append(meshes)
 
 
-func pose(live: Live, _delta: float) -> void:
+## Daylight while the beat is away, night for the beams once it is in or about to drop.
+func pose(live: Live, delta: float) -> void:
+	_rig.play(live, delta)
+	var dark := clampf(maxf(0.2 + 0.75 * _rig.groove, 0.9 * live.build), 0.0, 0.92)
+	night = move_toward(night, dark, delta * (1.2 if live.drop > 0.5 else 0.5))
+	_drifted += delta * (0.05 + 0.10 * _rig.groove + 1.1 * live.build * live.build)
+	_spun += delta * (0.4 + 0.8 * _rig.groove + 1.5 * _rig.burst)
+	for pair in [["drift", _drifted], ["spin", _spun], ["thrown", _rig.thrown], ["burst", _rig.burst]]:
+		_glass.set_shader_parameter(pair[0], pair[1])
+	_material.set_shader_parameter("night", night)
 	var time := live.clock
 	var energy := live.energy
 	for i in _rocks.size():

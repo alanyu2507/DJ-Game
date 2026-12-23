@@ -2,6 +2,8 @@
 shader_type spatial;
 render_mode specular_schlick_ggx;
 
+#include "../../stage/light_rig.gdshaderinc"
+
 uniform sampler2D silk : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler3D veil : hint_default_black, filter_linear_mipmap, repeat_enable;
 uniform vec3 deep : source_color = vec3(0.17, 0.153, 0.43);
@@ -9,6 +11,7 @@ uniform vec3 body : source_color = vec3(0.61, 0.585, 0.76);
 uniform vec3 frost : source_color = vec3(0.79, 0.785, 0.86);
 uniform vec3 dirt : source_color = vec3(0.17, 0.17, 0.22);
 uniform float inner_light = 0.30;
+uniform float night = 0.0; // the studio light that soaks into the crystals is off
 uniform float skin_scale = 0.9;
 uniform float skin_depth = 0.9;
 
@@ -19,11 +22,13 @@ instance uniform float glow = 0.0; // light from inside, for reacting to music
 varying vec3 local_pos;
 varying vec3 local_normal;
 varying vec3 local_eye;
+varying vec3 world;
 varying vec3 silk_normal; // full detail, for highlights only
 
 void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	local_eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
 }
 
@@ -116,10 +121,13 @@ void fragment() {
 	float entering = 0.35 + 0.65 * up;
 	float inner = (0.10 + 0.55 * cloud + 0.35 * edge + 0.55 * thin * thin + 0.5 * cracks) * entering;
 	vec3 bleed = mix(vec3(0.20, 0.15, 0.54), vec3(0.62, 0.53, 0.86), clamp(cloud + thin * 0.5, 0.0, 1.0));
-	EMISSION = bleed * tint * inner * inner_light * (1.0 - grime) * (1.0 - 0.7 * rime);
+	EMISSION = bleed * tint * inner * inner_light * (1.0 - 0.85 * night) * (1.0 - grime) * (1.0 - 0.7 * rime);
 	// Lit from inside: the core burns brightest and fractures carry the light outwards.
 	vec3 ember = mix(vec3(0.42, 0.20, 1.0), vec3(1.0, 0.80, 1.0), clamp(cloud * 0.7 + cracks, 0.0, 1.0));
 	EMISSION += ember * tint * glow * 0.75 * (0.12 + 0.7 * cloud + 1.1 * cracks + 0.5 * facing * facing * thick) * (1.0 - 0.6 * grime);
+	vec3 ray_ = world - CAMERA_POSITION_WORLD;
+	float far = length(ray_);
+	EMISSION += 1.0 - exp(-rig_air(CAMERA_POSITION_WORLD, ray_ / far, far, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
 }
 
 void light() {
@@ -128,7 +136,11 @@ void light() {
 	vec3 wrap = vec3(0.42, 0.36, 0.68);
 	vec3 soft = clamp((vec3(nl) + wrap) / (1.0 + wrap), 0.0, 1.0);
 	vec3 through = BACKLIGHT * clamp(-nl * 0.6 + 0.3, 0.0, 1.0);
-	DIFFUSE_LIGHT += (soft * soft * mix(1.0, ATTENUATION, 0.85) + through) * LIGHT_COLOR / PI;
+	// Studio shadows are never quite black. A moving lamp lights only what it reaches, and
+	// from behind it shines through the thin parts.
+	float reached = LIGHT_IS_DIRECTIONAL ? mix(1.0, ATTENUATION, 0.85) : ATTENUATION;
+	through *= LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION * 3.0;
+	DIFFUSE_LIGHT += (soft * soft * reached + through) * LIGHT_COLOR / PI;
 
 	vec3 h = normalize(LIGHT + VIEW);
 	float a = ROUGHNESS * ROUGHNESS;
