@@ -12,7 +12,7 @@ Import `druse/project.godot` and press F5. `main.tscn` is the earlier look test,
 | Wheel | Points the port at stems; it stays where you leave it | Left stick | Right stick | W S | I K |
 | Slider | How wide the port opens | L2 | R2 | A D | J L |
 | Knob | Low, medium, high: match the falling lines | D-pad left / right | Square / Circle | Q E | U O |
-| Strike | Hit the lime bars | L1 | R1 | F | H |
+| Strike | Hit the bright bars | L1 | R1 | F | H |
 
 In the menu L1 and R1 (Q and E) change the level. Create or G changes how much detail the
 background has (low, medium, high). Cross or Enter plays, Triangle or T lets the game play, Options or Space pauses, and

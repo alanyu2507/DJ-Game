@@ -8,12 +8,12 @@ const STEM_NAMES: Array[String] = ["Bass", "Drums", "Chords", "Air"]
 const PACES: Array[String] = ["Slow", "Club", "Peak"]
 const DECKS: Array[String] = ["Left only", "Both"]
 const PAD_HELP := [
-	["Left stick", "point the port at a stem", "L2", "open and close it", "D-pad left / right", "knob, match the falling lines", "L1", "strike the lime bars"],
-	["Right stick", "point the port at a stem", "R2", "open and close it", "Square / Circle", "knob, match the falling lines", "R1", "strike the lime bars"],
+	["Left stick", "point the port at a stem", "L2", "open and close it", "D-pad left / right", "knob, match the falling lines", "L1", "strike the bright bars"],
+	["Right stick", "point the port at a stem", "R2", "open and close it", "Square / Circle", "knob, match the falling lines", "R1", "strike the bright bars"],
 ]
 const KEY_HELP := [
-	["W  S", "point the port at a stem", "A  D", "close and open it", "Q  E", "knob, match the falling lines", "F", "strike the lime bars"],
-	["I  K", "point the port at a stem", "J  L", "close and open it", "U  O", "knob, match the falling lines", "H", "strike the lime bars"],
+	["W  S", "point the port at a stem", "A  D", "close and open it", "Q  E", "knob, match the falling lines", "F", "strike the bright bars"],
+	["I  K", "point the port at a stem", "J  L", "close and open it", "U  O", "knob, match the falling lines", "H", "strike the bright bars"],
 ]
 
 var camera: Camera3D
