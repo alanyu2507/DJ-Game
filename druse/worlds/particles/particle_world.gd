@@ -162,6 +162,10 @@ func on_strike(deck: int, hit: bool) -> void:
 		_tear = maxf(_tear, 0.6)
 
 
+func on_arrive(deck: int, control: String) -> void:
+	_rig.on_arrive(deck, control)
+
+
 func on_line(deck: int, caught: bool) -> void:
 	_rig.on_line(deck, caught)
 	if not caught:

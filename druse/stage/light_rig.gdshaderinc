@@ -16,7 +16,41 @@ uniform float beam_share = 1.0; // how much of a beam's light shows in the air
 uniform float haze = 1.0; // how much there is in the air to light up
 uniform float smoke_time = 0.0;
 
+
+// The level's own light, which is mostly off. Hits send waves of light over the scenery.
+const int WAVES = 10;
+uniform float house = 1.0;
+uniform float house_front = 100.0; // how far from the dial's middle a drop's light has come
+uniform vec4 wave_at[WAVES]; // place on the dial's plane, how far it has come, strength
+uniform vec4 wave_light[WAVES]; // color
+
 const float LENS = 0.05; // radius of a beam where it starts
+
+// Where a pixel is on the dial's plane, in dial radii.
+vec2 rig_spot(vec2 screen_uv, vec2 viewport) {
+	return (screen_uv - 0.5) * vec2(viewport.x / viewport.y, -1.0) * 2.34;
+}
+
+// Light of the hits on the scenery at a spot.
+vec3 rig_wash(vec2 p) {
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < WAVES; i++) {
+		vec4 w = wave_at[i];
+		if (w.w < 0.004) {
+			continue;
+		}
+		float d = distance(p, w.xy);
+		float behind = smoothstep(w.z + 0.10, w.z - 0.45, d);
+		float ring = exp(-pow((d - w.z) / 0.16, 2.0));
+		sum += wave_light[i].rgb * w.w * (behind * exp(-d * d * 0.42) + ring * 0.8 * exp(-d * d * 0.16));
+	}
+	return 1.25 * (1.0 - exp(-sum));
+}
+
+// The level's own light at a spot, a drop's light racing outwards.
+float rig_house(vec2 p) {
+	return house * smoothstep(house_front, house_front - 0.8, length(p));
+}
 
 float rig_smoke(vec3 p) {
 	p += vec3(0.10, 0.17, 0.05) * smoke_time;

@@ -184,7 +184,9 @@ void fragment() {
 	sheet *= 1.0 - 0.09 * smoothstep(1.2, 2.4, length(flat_p * vec2(0.9, 1.1)));
 	sheet += (noise(flat_p * vec2(260.0, 60.0)) - 0.5) * 0.018 + grain * 0.020;
 	sheet = mix(sheet, sheet * vec3(0.80, 0.87, 0.91), tint * 0.75);
-	vec3 room = mix(vec3(1.0), vec3(0.014, 0.016, 0.040), dark);
+	vec3 wash = rig_wash(flat_p);
+	float on_ = clamp(rig_house(flat_p), 0.0, 1.0);
+	vec3 room = mix(vec3(0.006, 0.007, 0.018), vec3(1.0), on_ * on_) + wash * 0.62;
 	vec3 shone = lamps_on_paper(flat_p) * mix(0.22, 1.0, dark);
 	sheet *= room + (1.0 - exp(-shone * 1.15)) * mix(0.25, 1.0, dark);
 

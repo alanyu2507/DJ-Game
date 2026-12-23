@@ -192,6 +192,10 @@ func on_strike(deck: int, hit: bool) -> void:
 		_hurt[deck] = minf(_hurt[deck] + 0.12, 1.0)
 
 
+func on_arrive(deck: int, control: String) -> void:
+	_rig.on_arrive(deck, control)
+
+
 func on_line(deck: int, caught: bool) -> void:
 	_rig.on_line(deck, caught)
 	_hurt[deck] = maxf(_hurt[deck] - 0.05, 0.0) if caught else minf(_hurt[deck] + 0.16, 1.0)
@@ -210,12 +214,12 @@ func pose(live: Live, delta: float) -> void:
 		_react(live, delta)
 	_rig.play(live, delta)
 	# Daylight sinks away as the beat fills up, and the sun wanders over the reef.
-	var left := 1.0 - 0.92 * clampf(maxf(_rig.groove, live.build), 0.0, 1.0)
-	_day = lerpf(_day, left, 1.0 - exp(-1.2 * delta))
+	var left := maxf(1.0 - 0.92 * clampf(maxf(_rig.groove, live.build), 0.0, 1.0), live.blaze)
+	_day = lerpf(_day, left, 1.0 - exp(-(9.0 if live.blaze > 0.5 else 1.2) * delta))
 	_key.light_energy = _sun.x * _day
 	_back.light_energy = _sun.y * _day
 	_key.rotation = Vector3(-0.85 + 0.25 * sin(live.clock * 0.17), 0.7 * sin(live.clock * 0.11), 0.0)
-	environment.ambient_light_energy = _ambient * (0.12 + 0.88 * _day)
+	environment.ambient_light_energy = _ambient * (0.12 + 0.88 * _day) * minf(_rig.house, 1.2)
 	_track(live)
 	for material: ShaderMaterial in [_sheet, _flesh]:
 		live.feed(material)

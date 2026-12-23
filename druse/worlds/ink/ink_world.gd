@@ -111,6 +111,10 @@ func on_strike(deck: int, hit: bool) -> void:
 		_pour(_marks.tips[deck * 4 + 1].normalized() * 1.22, 0.10, ACID)
 
 
+func on_arrive(deck: int, control: String) -> void:
+	_rig.on_arrive(deck, control)
+
+
 func on_line(deck: int, caught: bool) -> void:
 	_rig.on_line(deck, caught)
 	if not caught:
@@ -132,9 +136,8 @@ func pose(live: Live, delta: float) -> void:
 	_camera.global_transform = _eye.global_transform
 	_camera.fov = _eye.fov
 	_rig.play(live, delta)
-	# The room goes dark for the lamps as the beat fills up, and white again in a breakdown.
-	var dark := clampf(maxf(0.10 + 0.95 * _rig.groove, 0.85 * live.build), 0.0, 0.94) if live.playing else 0.45
-	night = move_toward(night, dark, delta * (1.2 if live.drop > 0.5 else 0.5))
+	# The room is dark, and a drop turns the paper white.
+	night = 1.0 - clampf(_rig.house, 0.0, 1.0)
 	_sheet.set_shader_parameter("dark", night)
 	_feel(live, delta)
 	for deck in 2:

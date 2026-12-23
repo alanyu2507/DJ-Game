@@ -42,6 +42,11 @@ func on_strike(_deck: int, _hit: bool) -> void:
 	pass
 
 
+## A move of the wheel, slider or knob ended and the player was there in time.
+func on_arrive(_deck: int, _control: String) -> void:
+	pass
+
+
 ## A falling line landed, caught by the right knob position or not.
 func on_line(_deck: int, _caught: bool) -> void:
 	pass

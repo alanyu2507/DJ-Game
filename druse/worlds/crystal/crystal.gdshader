@@ -23,6 +23,7 @@ varying vec3 local_pos;
 varying vec3 local_normal;
 varying vec3 local_eye;
 varying vec3 world;
+varying vec3 shown; // light of the level and the hits here
 varying vec3 silk_normal; // full detail, for highlights only
 
 void vertex() {
@@ -50,6 +51,9 @@ vec4 skin(vec3 p, vec3 n, vec3 w, float angle, out float crumple) {
 }
 
 void fragment() {
+	vec2 spot_ = rig_spot(SCREEN_UV, VIEWPORT_SIZE);
+	vec3 wash = rig_wash(spot_);
+	shown = vec3(rig_house(spot_)) + wash;
 	float ao = COLOR.r;
 	float thick = COLOR.g;
 	float crease = COLOR.b;
@@ -125,6 +129,10 @@ void fragment() {
 	// Lit from inside: the core burns brightest and fractures carry the light outwards.
 	vec3 ember = mix(vec3(0.42, 0.20, 1.0), vec3(1.0, 0.80, 1.0), clamp(cloud * 0.7 + cracks, 0.0, 1.0));
 	EMISSION += ember * tint * glow * 0.75 * (0.12 + 0.7 * cloud + 1.1 * cracks + 0.5 * facing * facing * thick) * (1.0 - 0.6 * grime);
+	EMISSION *= shown;
+	// A hit's light falls on the crystals from the dial and soaks in.
+	vec3 from_dial = normalize((VIEW_MATRIX * vec4(vec3(0.0, 0.0, 0.8) - world, 0.0)).xyz);
+	EMISSION += (color * (0.15 + 0.85 * max(dot(NORMAL, from_dial), 0.0)) * ao + bleed * tint * inner * 0.6) * wash;
 	vec3 ray_ = world - CAMERA_POSITION_WORLD;
 	float far = length(ray_);
 	EMISSION += 1.0 - exp(-rig_air(CAMERA_POSITION_WORLD, ray_ / far, far, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
@@ -140,12 +148,13 @@ void light() {
 	// from behind it shines through the thin parts.
 	float reached = LIGHT_IS_DIRECTIONAL ? mix(1.0, ATTENUATION, 0.85) : ATTENUATION;
 	through *= LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION * 3.0;
-	DIFFUSE_LIGHT += (soft * soft * reached + through) * LIGHT_COLOR / PI;
+	vec3 lit_by = LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? shown : mix(shown, vec3(1.0), 0.6));
+	DIFFUSE_LIGHT += (soft * soft * reached + through) * lit_by / PI;
 
 	vec3 h = normalize(LIGHT + VIEW);
 	float a = ROUGHNESS * ROUGHNESS;
 	float nh = clamp(dot(silk_normal, h), 0.0, 1.0);
 	float d = nh * nh * (a * a - 1.0) + 1.0;
 	float spec = a * a / (PI * d * d) * 0.04 / max(4.0 * mix(0.4, 1.0, clamp(nl, 0.0, 1.0)), 0.1);
-	SPECULAR_LIGHT += spec * clamp(nl, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT * 2.0;
+	SPECULAR_LIGHT += spec * clamp(nl, 0.0, 1.0) * ATTENUATION * lit_by * SPECULAR_AMOUNT * 2.0;
 }

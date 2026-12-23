@@ -97,6 +97,10 @@ func on_strike(deck: int, hit: bool) -> void:
 	_rig.on_strike(deck, hit)
 
 
+func on_arrive(deck: int, control: String) -> void:
+	_rig.on_arrive(deck, control)
+
+
 func on_line(deck: int, caught: bool) -> void:
 	_rig.on_line(deck, caught)
 
@@ -135,11 +139,10 @@ func _add(eye: Vector3, spot: Vector3, size: float, mesh_name: String, turn: Vec
 	_meshes.append(meshes)
 
 
-## Daylight while the beat is away, night for the beams once it is in or about to drop.
+## Night, until a drop turns the studio's light on.
 func pose(live: Live, delta: float) -> void:
 	_rig.play(live, delta)
-	var dark := clampf(maxf(0.2 + 0.75 * _rig.groove, 0.9 * live.build), 0.0, 0.92)
-	night = move_toward(night, dark, delta * (1.2 if live.drop > 0.5 else 0.5))
+	night = 1.0 - clampf(_rig.house, 0.0, 1.0)
 	_drifted += delta * (0.05 + 0.10 * _rig.groove + 1.1 * live.build * live.build)
 	_spun += delta * (0.4 + 0.8 * _rig.groove + 1.5 * _rig.burst)
 	for pair in [["drift", _drifted], ["spin", _spun], ["thrown", _rig.thrown], ["burst", _rig.burst]]:

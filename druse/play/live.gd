@@ -11,6 +11,12 @@ const HEARD := [[1.0, 0.6, 0.35, 0.1], [1.0, 1.0, 1.0, 1.0], [0.1, 0.5, 0.8, 1.0
 ## Beats over which `build` rises before a drop, and beats back that `since_hit` looks.
 const BUILD := 16.0
 const LOOK_BACK := 8.0
+## Beats before a drop at which the lights start to go out, and at which it is black.
+const FADE := 8.0
+const BLACK := 4.0
+## Beats after a drop at full light, and how slowly it leaves after that.
+const BLAZE := 4.0
+const BLAZE_FALL := 7.0
 
 ## Seconds since the game started. Never stops; use it for slow drifting.
 var clock := 0.0
@@ -43,6 +49,10 @@ var kick := 0.0
 var drop := 0.0
 ## Rises from 0 to 1 over the last four bars before a drop.
 var build := 0.0
+## 1 in the black last bar before a drop, else 0.
+var dark := 0.0
+## 1 from a drop on for a bar, then falling over about four bars.
+var blaze := 0.0
 ## Beats since the last drop and until the next one; INF when there is none.
 var since_drop := INF
 var to_drop := INF
@@ -147,12 +157,16 @@ func _follow_song() -> void:
 			to_drop = minf(to_drop, at - beat)
 	drop = exp(-since_drop / 5.0)
 	build = clampf(1.0 - to_drop / BUILD, 0.0, 1.0)
+	dark = smoothstep(FADE, BLACK, to_drop)
+	blaze = exp(-maxf(since_drop - BLAZE, 0.0) / BLAZE_FALL)
 
 
 func _forget() -> void:
 	kick = 0.0
 	drop = 0.0
 	build = 0.0
+	dark = 0.0
+	blaze = 0.0
 	since_drop = INF
 	to_drop = INF
 	strike_flash = Vector2.ZERO

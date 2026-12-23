@@ -16,6 +16,12 @@ extends Node3D
 
 const PER_DECK := 4
 const FANS_PER_DECK := 2
+const WAVES := 10
+## The level's own light in the menu, in play, added by a full beat, and after a drop.
+const HOUSE_MENU := 0.5
+const HOUSE_LOW := 0.05
+const HOUSE_GROOVE := 0.05
+const HOUSE_FULL := 1.35
 const RISE := 3.5
 const FALL := 1.6
 ## How each lamp swings: size and speed in turns per bar.
@@ -57,6 +63,17 @@ var show_ := 0.0
 var burst := 0.0
 var thrown := Vector2.ZERO
 
+## How much of the level's own light is on: hardly any, until a drop.
+var house := HOUSE_MENU
+
+var _front_at := 100.0
+var _waves := PackedVector4Array()
+var _wave_age := PackedFloat32Array()
+var _wave_peak := PackedFloat32Array()
+var _wave_tint := PackedVector4Array()
+var _port := Vector2(0.5, 0.5)
+var _tone := Vector2i.ONE
+var _dark := 0.0
 var _lamps: Array[SpotLight3D] = []
 var _front: Array[OmniLight3D] = []
 var _ways := PackedVector3Array()
@@ -72,6 +89,11 @@ var _fan_turn := 0.0
 
 
 func _ready() -> void:
+	for i in WAVES:
+		_waves.append(Vector4.ZERO)
+		_wave_age.append(100.0)
+		_wave_peak.append(0.0)
+		_wave_tint.append(Vector4.ZERO)
 	for i in PER_DECK * 2:
 		var lamp := SpotLight3D.new()
 		lamp.position = _place(places, i)
@@ -108,6 +130,7 @@ func use_detail(detail: int) -> void:
 func on_strike(deck: int, hit: bool) -> void:
 	if hit:
 		_hit[deck] = 1.0
+		_wave(deck, 1.0)
 	else:
 		_sunk[deck] = 1.0
 
@@ -115,13 +138,56 @@ func on_strike(deck: int, hit: bool) -> void:
 func on_line(deck: int, caught: bool) -> void:
 	if not caught:
 		_sunk[deck] = maxf(_sunk[deck], 0.7)
+	else:
+		_wave(deck, 0.22)
+
+
+func on_arrive(deck: int, control: String) -> void:
+	_hit[deck] = maxf(_hit[deck], 0.7)
+	_wave(deck, 0.5 if control == "knob" else 0.9)
+
+
+## Light spreads over the scenery from where the deck's port is. The more is lit already,
+## the less a hit adds, so quick hits keep the light up instead of making it blink.
+func _wave(deck: int, strength_: float) -> void:
+	var at := PlayDial.on_rim(deck, _port[deck], 1.25)
+	var lit_ := 0.0
+	var free := 0
+	for i in WAVES:
+		var there := _waves[i]
+		lit_ += there.w * exp(-0.4 * at.distance_squared_to(Vector2(there.x, there.y)))
+		if there.w < _waves[free].w:
+			free = i
+	var tone := white.lerp(tones[deck * 3 + _tone[deck]], 0.62).srgb_to_linear()
+	_waves[free] = Vector4(at.x, at.y, 0.2, 0.0)
+	_wave_age[free] = 0.0
+	_wave_peak[free] = strength_ * (1.0 - 0.85 * _dark) / (1.0 + 0.9 * lit_)
+	_wave_tint[free] = Vector4(tone.r, tone.g, tone.b, 0.0)
 
 
 func play(live: Live, delta: float) -> void:
 	if not live.paused:
+		_dim(live, delta)
 		_listen(live, delta)
 		_move(live, delta)
 	_send(live)
+
+
+## The level's own light: nearly off, out before a drop, all of it on the drop.
+func _dim(live: Live, delta: float) -> void:
+	_dark = live.dark
+	var want := HOUSE_MENU
+	if live.playing:
+		want = lerpf(HOUSE_LOW + HOUSE_GROOVE * groove, HOUSE_FULL, live.blaze) * (1.0 - live.dark)
+	if live.playing and live.since_drop < 0.5 and house < 0.5:
+		_front_at = 0.0
+	house = move_toward(house, want, delta * (HOUSE_FULL * 7.0 if live.blaze > 0.5 else 0.9))
+	_front_at = minf(_front_at + delta * 11.0, 100.0)
+	for i in WAVES:
+		_wave_age[i] += delta
+		var age := _wave_age[i]
+		_waves[i].z = 0.2 + 3.4 * (1.0 - exp(-age * 2.6))
+		_waves[i].w = _wave_peak[i] * smoothstep(0.0, 0.09, age) * exp(-age * (1.1 + 2.5 * live.dark))
 
 
 func _listen(live: Live, delta: float) -> void:
@@ -130,9 +196,9 @@ func _listen(live: Live, delta: float) -> void:
 	groove = lerpf(groove, full, 1.0 - exp(-delta * (1.6 if full > groove else 0.5)))
 	var earned := clampf(0.35 + live.run / 64.0, 0.0, 1.0) if live.playing else 0.5
 	show_ = lerpf(show_, earned, 1.0 - exp(-delta * (0.8 if earned > show_ else 2.5)))
-	burst = move_toward(burst, live.drop, delta * (5.0 if live.drop > burst else 1.0))
-	var beams := smoothstep(0.35, 0.9, show_) * (0.30 * groove + 0.9 * live.drop) * (1.0 - live.build)
-	_lasers = move_toward(_lasers, clampf(beams, 0.0, 1.0), delta * 2.5)
+	burst = move_toward(burst, live.blaze, delta * (8.0 if live.blaze > burst else 1.0))
+	var beams := smoothstep(0.35, 0.9, show_) * 0.16 * groove * (1.0 - live.build) + 1.0 * live.blaze
+	_lasers = move_toward(_lasers, clampf(beams, 0.0, 1.0), delta * (6.0 if live.blaze > 0.5 else 2.5))
 	_sunk *= exp(-1.3 * delta)
 	_hit *= exp(-3.0 * delta)
 	for deck in 2:
@@ -143,6 +209,8 @@ func _listen(live: Live, delta: float) -> void:
 			var hand := live.session.controls.decks[deck]
 			aim = hand.wheel
 			spread = hand.slider
+			_port[deck] = hand.wheel
+			_tone[deck] = hand.knob
 		_aim[deck] = lerpf(_aim[deck], aim, 1.0 - exp(-7.0 * delta))
 		_spread[deck] = lerpf(_spread[deck], spread, 1.0 - exp(-7.0 * delta))
 		_fan_tilt[deck] = lerpf(_fan_tilt[deck], aim, 1.0 - exp(-3.0 * delta))
@@ -173,7 +241,7 @@ func _move(live: Live, delta: float) -> void:
 		way += Vector3.DOWN * 0.8 * _sunk[deck]
 		_ways[i] = _ways[i].slerp(way.normalized(), 1.0 - exp(-delta * (3.5 if burst > 0.5 else 4.5))).normalized()
 
-		var on := smoothstep(float(kind) * 0.22 - 0.05, float(kind) * 0.22 + 0.2, show_)
+		var on := maxf(smoothstep(float(kind) * 0.22 - 0.05, float(kind) * 0.22 + 0.2, show_), burst)
 		var heard := 0.0
 		var knob := 1
 		if live.playing:
@@ -183,11 +251,12 @@ func _move(live: Live, delta: float) -> void:
 			heard = clampf(heard * 1.4, 0.0, 1.0)
 		else:
 			heard = 0.45 + 0.15 * sin(live.clock * 0.6 + i)
-		var want := on * heard * (0.42 + 0.30 * groove + 0.18 * live.kick + 0.8 * burst)
-		want += 0.55 * thrown[deck]
-		want += 0.5 * live.build * live.build * on
+		var want := on * heard * (0.10 + 0.12 * groove + 0.10 * live.kick * groove)
+		want += 0.75 * thrown[deck]
+		want += 1.5 * burst * (0.75 + 0.25 * heard)
+		want *= 1.0 - live.dark
 		want *= 1.0 - 0.85 * clampf(_sunk[deck], 0.0, 1.0)
-		var speed := RISE if want > _powers[i] else FALL
+		var speed := (RISE * 3.0 if live.since_drop < 1.0 else RISE) if want > _powers[i] else FALL
 		_powers[i] = move_toward(_powers[i], want, speed * delta)
 		var tone := tones[deck * 3 + knob].lerp(tones[deck * 3 + (knob + 1) % 3], 0.35 * (0.5 + 0.5 * sin(live.beat * 0.2 + kind * 1.6)))
 		tone = tone.lerp(white, 0.65 * live.build * live.build)
@@ -230,7 +299,7 @@ func _send(live: Live) -> void:
 	var fans := _fans(live)
 	for material in lit:
 		for pair in [["head_at", at], ["head_way", way], ["head_light", light], ["fan_at", fans[0]], ["fan_way", fans[1]],
-				["fan_side", fans[2]], ["fan_light", fans[3]], ["haze", haze], ["beam_share", beam_share], ["smoke_time", live.clock]]:
+				["fan_side", fans[2]], ["fan_light", fans[3]], ["haze", haze], ["house", house], ["house_front", _front_at], ["wave_at", _waves], ["wave_light", _wave_tint], ["beam_share", beam_share], ["smoke_time", live.clock]]:
 			material.set_shader_parameter(pair[0], pair[1])
 
 
