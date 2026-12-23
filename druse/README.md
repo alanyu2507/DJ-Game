@@ -58,7 +58,7 @@ Set on the world's root in the inspector:
   your own lights and background; don't add a WorldEnvironment node.
 
 The dial's glass shows what was drawn in the opaque pass. Transparent and additive things are missing
-from it. If they matter, draw the world into a SubViewport and show that on an opaque sheet behind
+from it. A shader with `depth_draw_never` counts as transparent too. If they matter, draw the world into a SubViewport and show that on an opaque sheet behind
 the dial, which also makes feedback trails possible.
 
 ## Tests
