@@ -3,7 +3,6 @@
 // tools/build_corals.py stores per vertex the way to the middle of its branch (UV, UV2.x) and
 // how far along it sits (UV2.y), so branches can lengthen without getting stretched flesh.
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "scan.gdshaderinc"
 
@@ -45,6 +44,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (!(dot(NORMAL, NORMAL) > 0.5)) {
+		NORMAL = VIEW; // opposite normals can cancel out, and the dial's blur would spread the broken pixel
+	}
 	float open = COLOR.r;
 	float tips = COLOR.g;
 	float pit = COLOR.b;
@@ -72,11 +74,11 @@ void fragment() {
 		light_ = vec3(0.65, 0.72, 0.85) * (wave * 0.9 + 0.12 * glow);
 	} else if (look == 2) { // X-ray: only outlines and growth rings
 		float rings = abs(fract(far_along * 26.0 - clock * 0.25) - 0.5);
-		float w = fwidth(far_along * 26.0);
+		float w = max(fwidth(far_along * 26.0), 0.001);
 		float line = smoothstep(0.5 - w * 1.3, 0.5, rings);
 		vec3 ink = mix(body, vec3(0.7, 0.9, 1.0), 0.5);
 		flesh = vec3(0.01, 0.02, 0.08);
-		light_ = ink * (rim * 0.9 + line * (0.22 + 0.6 * glow) + wave * 1.4) * mix(0.4, 1.0, open);
+		light_ = ink * (rim * 0.9 + line * (0.22 + 0.6 * glow + 1.2 * wave) + wave * 0.30) * mix(0.4, 1.0, open);
 	} else if (look == 3) { // heat
 		float heat = clamp(0.18 + 0.45 * far_along + 0.40 * glow + 0.8 * wave - 0.20 * (1.0 - open), 0.0, 1.0);
 		vec3 ramp = mix(vec3(0.05, 0.02, 0.40), vec3(0.95, 0.12, 0.45), smoothstep(0.1, 0.55, heat));
@@ -92,7 +94,19 @@ void fragment() {
 	ALBEDO = flesh * distance_dim * mix(0.25, 1.0, open);
 	AO = open * open;
 	AO_LIGHT_AFFECT = 0.8;
-	ROUGHNESS = 0.8;
-	SPECULAR = 0.2;
-	EMISSION = light_ * distance_dim + water * (1.0 - distance_dim);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	EMISSION = clamp(light_, 0.0, 4.0) * distance_dim + water * (1.0 - distance_dim);
+}
+
+// Plain shading with a soft wet sheen. Always finite: one broken pixel here would be spread
+// into a blot by the blur of the dial's glass.
+void light() {
+	float lit = max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION;
+	vec3 half_way = LIGHT + VIEW;
+	float sheen = max(dot(NORMAL, half_way) / max(length(half_way), 0.01), 0.0);
+	sheen *= sheen * sheen * sheen;
+	sheen *= sheen * sheen;
+	DIFFUSE_LIGHT += lit * LIGHT_COLOR / PI;
+	SPECULAR_LIGHT += min(lit * sheen, 1.0) * LIGHT_COLOR / PI * 0.06;
 }

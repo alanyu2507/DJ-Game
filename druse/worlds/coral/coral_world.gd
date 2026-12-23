@@ -34,6 +34,10 @@ const PAIRS: Array[float] = [150.0, 270.0, 360.0]
 const PARTICLES: Array[int] = [1500, 4000, 9000]
 const GROW_SPEED := 0.22
 const WITHER_SPEED := 0.05
+## Beats a colony rests between two pulses, and how fast its glow follows the music. Both keep
+## big areas from flashing more than three times a second, which can trigger seizures.
+const PULSE_REST := 0.99
+const GLOW_FOLLOW := 6.0
 const TIPS_KEPT := 24
 ## Distance of the camera from the dial (stage/stage.gd).
 const EYE := 6.02
@@ -66,6 +70,8 @@ class Colony:
 	var deck := 0
 	var stem := -1 # none: only scenery
 	var grown := 0.0
+	var glow := 0.0
+	var pulsed := -INF # beat of its last pulse
 	## Some branch tips in its own space.
 	var tips: Array[Vector3] = []
 
@@ -227,10 +233,14 @@ func _grow(live: Live, delta: float, jumped: bool) -> void:
 			var id := colony.deck * 4 + colony.stem
 			glow = live.energy[id] if live.playing else 0.25 + 0.2 * sin(live.clock * 0.7 + i)
 			want = 0.36 + 0.26 * season + (0.34 * live.open[id] if live.playing else 0.1)
-			if live.open[id] > 0.3:
-				pulse = minf(live.since_hit(colony.deck, colony.stem), 9.0)
+			var hit := live.beat - live.since_hit(colony.deck, colony.stem)
+			if live.open[id] > 0.3 and hit - colony.pulsed >= PULSE_REST:
+				colony.pulsed = hit
+			pulse = clampf(live.beat - colony.pulsed, 0.0, 9.0)
 		if jumped:
 			colony.grown = want
+			colony.pulsed = -INF
+		colony.glow = lerpf(colony.glow, glow, 1.0 - exp(-GLOW_FOLLOW * delta))
 		var speed := (GROW_SPEED + 0.6 * live.drop) if want > colony.grown else WITHER_SPEED
 		colony.grown = move_toward(colony.grown, want, speed * delta)
 		var phase := i * 1.7
@@ -240,7 +250,7 @@ func _grow(live: Live, delta: float, jumped: bool) -> void:
 		var hue := colony.deck * 4 + (colony.stem if colony.stem >= 0 else i % 4)
 		for mesh in colony.meshes:
 			mesh.set_instance_shader_parameter("grown", colony.grown)
-			mesh.set_instance_shader_parameter("glow", glow)
+			mesh.set_instance_shader_parameter("glow", colony.glow)
 			mesh.set_instance_shader_parameter("pulse", pulse)
 			mesh.set_instance_shader_parameter("body", BODY[hue].lerp(BLEACHED, pale))
 			mesh.set_instance_shader_parameter("tip", TIP[hue].lerp(BLEACHED, pale))
