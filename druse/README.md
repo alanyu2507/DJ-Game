@@ -9,14 +9,24 @@ Import `druse/project.godot` and press F5. `main.tscn` is the earlier look test,
 
 | Control | What it does | Left deck | Right deck | Keys left | Keys right |
 | --- | --- | --- | --- | --- | --- |
-| Wheel | Points the port at stems; it stays where you leave it | Left stick | Right stick | W S | I K |
-| Slider | How wide the port opens | L2 | R2 | A D | J L |
+| Turntable | Turns the port around the dial, right is clockwise | Left stick left / right | Right stick left / right | A D | J L |
+| Slider | How wide the port opens | Left stick up / down | Right stick up / down | S W | K I |
 | Knob | Low, medium, high: match the falling lines | D-pad left / right | Square / Circle | Q E | U O |
-| Strike | Hit the bright bars | L1 | R1 | F | H |
+| Button | Hit the bright bars | Left stick press (L3) | Right stick press (R3) | F | H |
 
-In the menu L1 and R1 (Q and E) change the level. Create or G changes how much detail the
-background has (low, medium, high). Cross or Enter plays, Triangle or T lets the game play, Options or Space pauses, and
-Circle or Backspace leaves from the pause. Tab shows the frame rate.
+In the menu the left knob changes the level, the right knob the pace, the left button the decks, and the
+right button plays, so a board with only these controls can do everything. Holding both buttons pauses;
+then the right one resumes and the left one leaves. A DualSense can also use Cross to play, Triangle to
+watch, Options for help or pause, and Create for background detail. On the keyboard: Enter, T, H, Space, G.
+Tab shows the frame rate.
+
+"Controller" in the menu (touchpad or C, remembered) says how to read the sticks:
+
+- **Gamepad**: the sticks spring back, so they push the port and its width, which stay when let go.
+- **Board**: a custom board that shows up as a DualSense with the mapping above. Sideways is the turntable's
+  speed, a full stick being 360 degrees per second and the middle standing still. Up / down is the slider's
+  position itself, bottom closed and top open. The knob holds D-pad left or Square for low, D-pad right or
+  Circle for high, and nothing for medium.
 
 The scene is drawn larger than the window when the graphics card has time to spare, then
 shrunk (`stage/sharpness.gd`). Keys 1 to 4 fix that at 1x, 1.25x, 1.5x or 2x; 0 is automatic.

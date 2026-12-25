@@ -190,22 +190,64 @@ func _test_judging() -> void:
 
 
 func _test_controls() -> void:
-	_check(PlayerControls.rim_position(0, Vector2(0.2, 0.1)) == -1.0, "a resting stick leaves the wheel alone")
-	_check(is_equal_approx(PlayerControls.rim_position(0, Vector2(-1, 0)), 0.5), "left stick left is the middle of the left rim")
-	_check(is_equal_approx(PlayerControls.rim_position(1, Vector2(1, 0)), 0.5), "right stick right is the middle of the right rim")
-	_check(PlayerControls.rim_position(0, Vector2(0, 1)) == 0.0 and PlayerControls.rim_position(0, Vector2(-0.1, -1)) == 1.0, "down is bass, up is air")
-	_check(PlayerControls.rim_position(0, Vector2(1, 0)) == -1.0, "a stick pointing across the dial is ignored")
 	var controls := PlayerControls.new()
+	controls.reset(_sample([]))
 	var press := InputEventJoypadButton.new()
 	press.pressed = true
 	press.button_index = JOY_BUTTON_DPAD_RIGHT
 	controls.note(press)
-	press.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	press.button_index = JOY_BUTTON_RIGHT_STICK
 	controls.note(press)
 	controls.poll(0.0, FRAME)
 	_check(controls.decks[0].knob == 2 and controls.decks[1].struck and not controls.decks[0].struck, "buttons reach the right deck")
 	controls.poll(0.0, FRAME)
 	_check(controls.decks[0].knob == 2 and not controls.decks[1].struck, "a press counts once")
+	_test_stick()
+	_test_board()
+
+
+## A thumbstick springs back, so what it set must stay.
+func _test_stick() -> void:
+	_check(PlayerControls.shape(Vector2(0.15, -0.2)) == Vector2.ZERO, "a resting stick does nothing")
+	_check(PlayerControls.shape(Vector2(0.9, 0.35)).y == 0.0, "a slightly tilted stick only turns")
+	var tilted := PlayerControls.shape(Vector2(0.7, 0.7))
+	_check(tilted.x > 0.0 and tilted.y > 0.0, "a diagonal stick does both")
+	var controls := PlayerControls.new()
+	controls.reset(_sample([]))
+	for deck in controls.decks:
+		deck.wheel = 0.5
+		deck.slider = 0.5
+	var before := [controls.decks[0].slider, controls.decks[1].wheel]
+	for step in 12:
+		controls.read_stick(0, Vector2(1, 0), 0.0, FRAME)
+		controls.read_stick(1, Vector2(1, 0), 0.0, FRAME)
+	_check(controls.decks[0].wheel > 0.6 and controls.decks[1].wheel < 0.4, "right turns clockwise: left port up, right port down")
+	_check(controls.decks[0].slider == before[0], "turning leaves the width alone")
+	var turned := controls.decks[0].wheel
+	for step in 12:
+		controls.read_stick(0, Vector2(0, 1), 0.0, FRAME)
+	var wide := controls.decks[0].slider
+	_check(wide > before[0] + 0.1 and controls.decks[0].wheel == turned, "up opens the port and doesn't turn it")
+	controls.read_stick(0, Vector2.ZERO, 0.0, FRAME)
+	_check(controls.decks[0].slider == wide and controls.decks[0].wheel == turned, "both stay when the stick is let go")
+
+
+## The board's slider and knob stay where they are put; its turntable sends a speed.
+func _test_board() -> void:
+	var controls := PlayerControls.new(true)
+	controls.reset(_sample([]))
+	controls.decks[0].wheel = 0.2
+	for case in [[-1.0, 0.0], [0.0, 0.5], [1.0, 1.0]]:
+		for step in 30:
+			controls.read_board(0, Vector2(0.0, case[0]), 0, FRAME)
+		_check(absf(controls.decks[0].slider - case[1]) < 0.01, "slider at %.1f opens the port to %.1f" % case)
+	_check(controls.decks[0].wheel == 0.2, "the slider never turns the port")
+	for step in 30: # half a second at 110 degrees per second
+		controls.read_board(0, Vector2(110.0 / PlayerControls.BOARD_TURN, 1.0), 1, FRAME)
+	_check(absf(controls.decks[0].wheel - 0.7) < 0.01 and controls.decks[0].slider > 0.99, "the port turns as far as the turntable")
+	_check(controls.decks[0].knob == 2, "knob held right is high")
+	controls.read_board(0, Vector2(0, 1), 0, FRAME)
+	_check(controls.decks[0].knob == 1, "knob in the middle is medium")
 
 
 func _test_arrivals() -> void:

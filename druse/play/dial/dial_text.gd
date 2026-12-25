@@ -6,14 +6,31 @@ const SERIF := preload("res://stage/fonts/bodoni-moda.woff2")
 const SANS := preload("res://play/dial/chakra-petch.woff2")
 const PACES: Array[String] = ["Slow", "Club", "Peak"]
 const DECKS: Array[String] = ["Left only", "Both"]
+const CONTROLLERS: Array[String] = ["Gamepad", "Board"]
 const PAD_HELP := [
-	["Left stick", "turn the port to the light", "L2", "open and close it", "D-pad left / right", "knob, match the falling lines", "L1", "strike when the bright bar arrives"],
-	["Right stick", "turn the port to the light", "R2", "open and close it", "Square / Circle", "knob, match the falling lines", "R1", "strike when the bright bar arrives"],
+	["Left stick left / right", "turn the port to the lasers", "Left stick up / down", "open and close it", "D-pad left / right", "knob, match the falling lines", "Press left stick (L3)", "strike when the bar is in the box"],
+	["Right stick left / right", "turn the port to the lasers", "Right stick up / down", "open and close it", "Square / Circle", "knob, match the falling lines", "Press right stick (R3)", "strike when the bar is in the box"],
+]
+const BOARD_HELP := [
+	["Left turntable", "turn the port to the lasers", "Left slider", "open and close it", "Left knob", "knob, match the falling lines", "Left button", "strike when the bar is in the box"],
+	["Right turntable", "turn the port to the lasers", "Right slider", "open and close it", "Right knob", "knob, match the falling lines", "Right button", "strike when the bar is in the box"],
 ]
 const KEY_HELP := [
-	["W  S", "turn the port to the light", "A  D", "close and open it", "Q  E", "knob, match the falling lines", "F", "strike when the bright bar arrives"],
-	["I  K", "turn the port to the light", "J  L", "close and open it", "U  O", "knob, match the falling lines", "H", "strike when the bright bar arrives"],
+	["A  D", "turn the port to the lasers", "S  W", "open and close it", "Q  E", "knob, match the falling lines", "F", "strike when the bar is in the box"],
+	["J  L", "turn the port to the lasers", "K  I", "open and close it", "U  O", "knob, match the falling lines", "H", "strike when the bar is in the box"],
 ]
+## The menu's keys on a gamepad, on the DJ board and on the keyboard.
+const MENU_KEYS := {
+	level = [["D-pad left", "D-pad right"], ["Left knob", "Left knob"], ["Left", "Right"]],
+	pace = ["Square / Circle", "Right knob", "Up / Down"],
+	decks = ["L3", "Left button", "B"],
+	play = ["Cross", "Right button", "Enter"],
+	watch = ["Triangle", "T", "T"],
+	help = ["Options", "H", "H"],
+	board = ["Touchpad", "C", "C"],
+	resume = ["R3", "Right button", "Space"],
+	leave = ["L3", "Left button", "Backspace"],
+}
 
 var camera: Camera3D
 var colors := Palette.new()
@@ -31,6 +48,8 @@ var show_help := false
 ## 0 while the world is as bright as its palette expects, 1 when it is dark.
 var night := 0.0
 var has_pad := false
+## The gamepad is the DJ board, see PlayerControls.
+var board := false
 ## Shown above the menu after a play-through: [headline, detail]
 var result: Array[String] = []
 ## Clickable words of the menu: name -> Rect2
@@ -158,21 +177,28 @@ func _cushion(middle: Vector2, width: float, alpha: float) -> void:
 
 func _draw_pause() -> void:
 	_write(SERIF, "Paused", _at(-0.60, 0.05), 0.15, colors.glass_text)
+	_write(SANS, "%s  Resume" % _key("resume"), _at(-0.60, -0.08), 0.042, Color(colors.glass_text, 0.8))
+	_write(SANS, "%s  Menu" % _key("leave"), _at(-0.60, -0.15), 0.042, Color(colors.glass_text, 0.8))
 	if watching:
 		return
 	_write(SERIF, "%d%%" % roundi(session.purity() * 100.0), _at(0.60, 0.05), 0.15, colors.glass_text)
 	_write(SANS, "pure so far", _at(0.60, -0.06), 0.045, Color(colors.glass_text, 0.8))
 
 
+func _key(action: String) -> Variant:
+	return MENU_KEYS[action][(1 if board else 0) if has_pad else 2]
+
+
 func _draw_menu() -> void:
 	_draw_name()
 	_draw_level()
-	_choice("pace", "Pace", "Up / Down", PACES, pace, 0.40)
-	_choice("decks", "Decks", "Left / Right", DECKS, int(both_decks), 0.10)
-	_button("play", "Play", "Cross" if has_pad else "Enter", _at(0.60, -0.27))
-	_button("watch", "Watch", "Triangle" if has_pad else "T", _at(0.60, -0.46))
-	var hint := _write(SANS, "%s  How to play" % ("Square" if has_pad else "H"), _at(-0.60, -0.46), 0.042, Color(colors.glass_text, 0.75))
-	buttons["help"] = Rect2(_at(-0.60, -0.46) - Vector2(hint * 0.5, _unit * 0.06), Vector2(hint, _unit * 0.09))
+	_choice("pace", "Pace", _key("pace"), PACES, pace, 0.40)
+	_choice("decks", "Decks", _key("decks"), DECKS, int(both_decks), 0.10)
+	_choice("board", "Controller", _key("board"), CONTROLLERS, int(board), -0.27, -0.60)
+	_button("play", "Play", _key("play"), _at(0.60, -0.27))
+	_button("watch", "Watch", _key("watch"), _at(0.60, -0.46))
+	var hint := _write(SANS, "%s  How to play" % _key("help"), _at(-0.60, -0.52), 0.042, Color(colors.glass_text, 0.75))
+	buttons["help"] = Rect2(_at(-0.60, -0.52) - Vector2(hint * 0.5, _unit * 0.06), Vector2(hint, _unit * 0.09))
 
 
 ## The game's name stands upright in the glass bar.
@@ -201,22 +227,22 @@ func _draw_level() -> void:
 		return
 	_write(SANS, "%d of %d" % [level + 1, levels.size()], _at(X, -0.12), 0.045, Color(text, 0.8))
 	for way in [-1, 1]:
-		var key: String = (["L1", "", "R1"] if has_pad else ["Q", "", "E"])[way + 1]
-		var spot := _at(X + 0.20 * way, -0.12)
-		_write(SANS, key, spot, 0.045, Color(text, 0.8))
+		var spot := _at(X + 0.22 * way, -0.12)
+		_write(SANS, "<" if way < 0 else ">", spot, 0.055, Color(text, 0.8))
 		buttons["level %d" % (level + way)] = Rect2(spot - Vector2(0.07, 0.07) * _unit, Vector2(0.14, 0.11) * _unit)
+	var keys: Array = _key("level")
+	_write(SANS, keys[0] if keys[0] == keys[1] else "%s / %s" % [keys[0], keys[1].trim_prefix("D-pad ")], _at(X, -0.18), 0.034, Color(text, 0.65))
 
 
-func _choice(id: String, title: String, keys: String, options: Array[String], chosen: int, y: float) -> void:
-	const X := 0.60
-	_write(SANS, "%s   %s" % [title, keys], _at(X, y), 0.040, Color(colors.glass_text, 0.7))
+func _choice(id: String, title: String, keys: String, options: Array[String], chosen: int, y: float, x := 0.60) -> void:
+	_write(SANS, "%s   %s" % [title, keys], _at(x, y), 0.040, Color(colors.glass_text, 0.7))
 	var widths: Array[float] = []
 	var pixels := int(0.075 * _unit)
 	for option in options:
 		widths.append(SERIF.get_string_size(option, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x)
 	var space := 0.045 * _unit
 	var whole: float = widths.reduce(func(a: float, b: float) -> float: return a + b) + space * (options.size() - 1)
-	var spot := _at(X, y - 0.115) - Vector2(whole * 0.5, 0)
+	var spot := _at(x, y - 0.115) - Vector2(whole * 0.5, 0)
 	for i in options.size():
 		_write(SERIF, options[i], spot, 0.075, colors.glass_text if i == chosen else Color(colors.glass_text, 0.45), HORIZONTAL_ALIGNMENT_LEFT)
 		if i == chosen:
@@ -232,7 +258,7 @@ func _button(id: String, title: String, key: String, spot: Vector2) -> void:
 
 
 func _draw_help() -> void:
-	var help: Array = PAD_HELP if has_pad else KEY_HELP
+	var help: Array = (BOARD_HELP if board else PAD_HELP) if has_pad else KEY_HELP
 	var letter := 0.042
 	for deck in 2:
 		var rows: Array = help[deck]

@@ -7,6 +7,11 @@ extends Node3D
 ##   (add --off=0.15 to see what missed turns look like)
 ## For video:   godot --path druse --write-movie out.avi --fixed-fps 30 -- --watch --beat=24 --until=72 [--level=NAME]
 
+const SETTINGS := "user://settings.cfg"
+## Seconds in which the menu ignores buttons after a song, so a last strike doesn't restart it.
+const MENU_CALM := 0.8
+## Seconds to hold both strike buttons to pause, for a board that has no other buttons.
+const HOLD_TO_PAUSE := 1.2
 const DETAILS: Array[String] = ["low", "medium", "high"]
 
 @onready var _stage: Stage = $Stage
@@ -25,12 +30,17 @@ var _chart: Chart
 var _session: Session
 var _player: PlayerControls
 var _until := INF
+var _menu_since := -INF
+var _held := 0.0
 
 
 func _ready() -> void:
 	_stage.dial.hide()
 	_text.camera = _stage.camera
 	_text.energy = _live.energy
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS) # stays empty the first time
+	_text.board = settings.get_value("controls", "board", false)
 	for level in _levels:
 		_text.levels.append(level.name)
 	get_viewport().size_changed.connect(_fit)
@@ -73,7 +83,7 @@ func _fit() -> void:
 func start(watch: bool, from_beat := -INF) -> void:
 	_load_chart()
 	_mixer.load_chart(_chart)
-	_player = null if watch else PlayerControls.new()
+	_player = null if watch else PlayerControls.new(_text.board)
 	_session = Session.new(_chart, AutoControls.new(_chart) if watch else _player, _text.both_decks or watch)
 	_session.struck.connect(_on_struck)
 	_session.lined.connect(_on_lined)
@@ -92,6 +102,7 @@ func start(watch: bool, from_beat := -INF) -> void:
 
 func _show_menu() -> void:
 	_mixer.stop()
+	_menu_since = _live.clock
 	_text.in_menu = true
 	_text.paused = false
 	_session = null
@@ -167,6 +178,7 @@ func _on_lined(deck: int, caught: bool) -> void:
 func _process(delta: float) -> void:
 	_live.clock += delta
 	_text.has_pad = not Input.get_connected_joypads().is_empty()
+	_watch_for_pause(delta)
 	if _session and not _text.paused:
 		_advance(delta)
 	elif not _session:
@@ -174,6 +186,18 @@ func _process(delta: float) -> void:
 	_draw_scene(delta)
 	if _readout.visible:
 		_update_readout()
+
+
+func _watch_for_pause(delta: float) -> void:
+	var pads := Input.get_connected_joypads()
+	if _player == null or _text.paused or pads.is_empty() \
+			or not Input.is_joy_button_pressed(pads[0], JOY_BUTTON_LEFT_STICK) \
+			or not Input.is_joy_button_pressed(pads[0], JOY_BUTTON_RIGHT_STICK):
+		_held = 0.0
+		return
+	_held += delta
+	if _held > HOLD_TO_PAUSE:
+		_set_paused(true)
 
 
 func _advance(delta: float) -> void:
@@ -209,7 +233,9 @@ func _input(event: InputEvent) -> void:
 		_menu_input(event)
 	elif _is(event, JOY_BUTTON_START, KEY_SPACE) or _is(event, JOY_BUTTON_INVALID, KEY_ESCAPE):
 		_set_paused(not _text.paused)
-	elif _text.paused and _is(event, JOY_BUTTON_B, KEY_BACKSPACE):
+	elif _text.paused and _is(event, JOY_BUTTON_RIGHT_STICK):
+		_set_paused(false)
+	elif _text.paused and (_is(event, JOY_BUTTON_LEFT_STICK) or _is(event, JOY_BUTTON_B, KEY_BACKSPACE)):
 		_text.result.clear()
 		_show_menu()
 	if _is(event, JOY_BUTTON_BACK, KEY_G):
@@ -218,25 +244,28 @@ func _input(event: InputEvent) -> void:
 		_picture_keys(event.keycode)
 
 
+## Everything needed to play can be reached with only the knobs and strike buttons.
 func _menu_input(event: InputEvent) -> void:
-	if _is(event, JOY_BUTTON_A, KEY_ENTER):
+	if _live.clock - _menu_since < MENU_CALM:
+		return
+	if _is(event, JOY_BUTTON_A, KEY_ENTER) or _is(event, JOY_BUTTON_RIGHT_STICK):
 		start(false)
 	elif _is(event, JOY_BUTTON_Y, KEY_T):
 		start(true)
-	elif _is(event, JOY_BUTTON_X, KEY_H):
+	elif _is(event, JOY_BUTTON_START, KEY_H):
 		_text.show_help = not _text.show_help
-	elif _is(event, JOY_BUTTON_LEFT_SHOULDER, KEY_Q):
+	elif _is(event, JOY_BUTTON_LEFT_SHOULDER, KEY_Q) or _is(event, JOY_BUTTON_DPAD_LEFT, KEY_LEFT):
 		_open_level(_level - 1)
-	elif _is(event, JOY_BUTTON_RIGHT_SHOULDER, KEY_E):
+	elif _is(event, JOY_BUTTON_RIGHT_SHOULDER, KEY_E) or _is(event, JOY_BUTTON_DPAD_RIGHT, KEY_RIGHT):
 		_open_level(_level + 1)
-	elif _is(event, JOY_BUTTON_DPAD_UP, KEY_UP):
+	elif _is(event, JOY_BUTTON_DPAD_UP, KEY_UP) or _is(event, JOY_BUTTON_X):
 		_text.pace = maxi(_text.pace - 1, 0)
-	elif _is(event, JOY_BUTTON_DPAD_DOWN, KEY_DOWN):
+	elif _is(event, JOY_BUTTON_DPAD_DOWN, KEY_DOWN) or _is(event, JOY_BUTTON_B):
 		_text.pace = mini(_text.pace + 1, DialText.PACES.size() - 1)
-	elif _is(event, JOY_BUTTON_DPAD_LEFT, KEY_LEFT):
-		_text.both_decks = false
-	elif _is(event, JOY_BUTTON_DPAD_RIGHT, KEY_RIGHT):
-		_text.both_decks = true
+	elif _is(event, JOY_BUTTON_LEFT_STICK, KEY_B):
+		_text.both_decks = not _text.both_decks
+	elif _is(event, JOY_BUTTON_TOUCHPAD, KEY_C):
+		_use_board(not _text.board)
 	elif _is(event, JOY_BUTTON_INVALID, KEY_ESCAPE):
 		get_tree().quit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -253,12 +282,20 @@ func _click(id: String) -> void:
 		"level": _open_level(int(id.get_slice(" ", 1)))
 		"help": _text.show_help = not _text.show_help
 		"pace": _text.pace = int(id.get_slice(" ", 1))
+		"board": _use_board(id.ends_with("1"))
 		"decks": _text.both_decks = id.ends_with("1")
 
 
-func _is(event: InputEvent, button: JoyButton, key: Key) -> bool:
+func _use_board(board: bool) -> void:
+	_text.board = board
+	var settings := ConfigFile.new()
+	settings.set_value("controls", "board", board)
+	settings.save(SETTINGS)
+
+
+func _is(event: InputEvent, button: JoyButton, key := KEY_NONE) -> bool:
 	return (event is InputEventJoypadButton and event.button_index == button) \
-		or (event is InputEventKey and event.keycode == key)
+		or (event is InputEventKey and key != KEY_NONE and event.keycode == key)
 
 
 func _picture_keys(key: Key) -> void:
