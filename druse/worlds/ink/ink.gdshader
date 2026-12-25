@@ -184,7 +184,9 @@ void fragment() {
 	sheet *= 1.0 - 0.09 * smoothstep(1.2, 2.4, length(flat_p * vec2(0.9, 1.1)));
 	sheet += (noise(flat_p * vec2(260.0, 60.0)) - 0.5) * 0.018 + grain * 0.020;
 	sheet = mix(sheet, sheet * vec3(0.80, 0.87, 0.91), tint * 0.75);
-	vec3 room = mix(vec3(1.0), vec3(0.014, 0.016, 0.040), dark);
+	vec3 wash = rig_wash(flat_p);
+	float on_ = clamp(rig_house(flat_p), 0.0, 1.0);
+	vec3 room = mix(vec3(0.006, 0.007, 0.018), vec3(1.0), on_ * on_) + wash * 0.62;
 	vec3 shone = lamps_on_paper(flat_p) * mix(0.22, 1.0, dark);
 	sheet *= room + (1.0 - exp(-shone * 1.15)) * mix(0.25, 1.0, dark);
 
@@ -199,15 +201,16 @@ void fragment() {
 	color = mix(color, black, smoothstep(0.22, 0.92, ink));
 	// Colored ink shows on paper and sinks into black.
 	float clear = 1.0 - 0.72 * smoothstep(0.2, 0.9, ink);
-	color = mix(color, blue, clamp(cloud.g * 1.3, 0.0, 0.92) * clear);
-	color = mix(color, magenta, clamp(cloud.b * 1.3, 0.0, 0.92) * clear);
-	color = mix(color, acid, clamp(cloud.a * 1.3, 0.0, 0.92) * clear * clear * clear);
+	float seen = clamp(on_ + dot(wash, vec3(0.45)), 0.10, 1.0);
+	color = mix(color, blue * seen, clamp(cloud.g * 1.3, 0.0, 0.92) * clear);
+	color = mix(color, magenta * seen, clamp(cloud.b * 1.3, 0.0, 0.92) * clear);
+	color = mix(color, acid * seen, clamp(cloud.a * 1.3, 0.0, 0.92) * clear * clear * clear);
 	color = mix(color, acid, smoothstep(0.35, 0.6, figure.b) * smoothstep(0.3, 0.7, sharp));
-	color = mix(color, vec3(0.93, 0.97, 1.0), clamp(figure.g, 0.0, 1.0));
-	color += lamps_on_ink(p, ink) * smoothstep(0.35, 0.95, ink) * mix(0.5, 1.0, dark);
+	color = mix(color, vec3(0.93, 0.97, 1.0) * mix(0.25, 1.0, seen), clamp(figure.g, 0.0, 1.0));
+	color += lamps_on_ink(p, ink) * smoothstep(0.35, 0.95, ink) * mix(0.07, 1.0, dark);
 
 	// Negative windows keep their distance from pure white and black
-	color = mix(color, mix(vec3(0.75, 0.83, 0.88), vec3(0.035, 0.045, 0.075), clamp(dot(color, vec3(0.3, 0.5, 0.2)) * 1.25, 0.0, 1.0)), negative);
+	color = mix(color, mix(vec3(0.75, 0.83, 0.88) * seen, vec3(0.035, 0.045, 0.075), clamp(dot(color, vec3(0.3, 0.5, 0.2)) * 1.25, 0.0, 1.0)), negative);
 
 	// Pixel dust along the ink's edge
 	if (cells > 0.0) {
@@ -218,7 +221,7 @@ void fragment() {
 		float on = patch_ * step(1.0 - cells * 0.55, hash(cell + floor(glitch_seed) * 1.7)) * smoothstep(0.04, 0.3, near) * step(1.04, length(flat_p));
 		float size = 0.18 + 0.30 * hash(cell + 5.0);
 		vec3 dust = near > 0.6 ? vec3(0.80, 0.87, 0.91) : black;
-		dust = hash(cell + 31.0) > 0.93 ? blue : dust;
+		dust = (hash(cell + 31.0) > 0.93 ? blue : dust) * mix(0.2, 1.0, seen);
 		color = mix(color, dust, on * step(max(in_cell.x, in_cell.y), size));
 	}
 
@@ -233,7 +236,7 @@ void fragment() {
 	if (mark.a > 0.003) {
 		vec3 c = clamp(mark.rgb / mark.a, 0.0, 1.0);
 		c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
-		color = mix(color, c, mark.a);
+		color = mix(color, c * mix(0.3, 1.0, seen), mark.a);
 	}
 
 	// Lasers cross the room in front of the paper.

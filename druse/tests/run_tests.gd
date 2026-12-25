@@ -8,13 +8,15 @@ var _failures := 0
 
 
 func _init() -> void:
-	for level in LevelList.all():
+	for level in LevelList.all(true):
 		_test_world(level)
 		for pace in 3:
 			var chart := Chart.load_file(level.path, pace)
 			var title := "%s, %s" % [level.id, DialText.PACES[pace]]
 			_test_chart(chart, title)
 			_test_scores(chart, title)
+			if chart.track:
+				_test_mixture(chart, title)
 	_test_paces()
 	_test_live()
 	_test_rules()
@@ -22,6 +24,8 @@ func _init() -> void:
 	_test_judging()
 	_test_controls()
 	_test_mixer()
+	_test_arrivals()
+	_test_strays()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -42,11 +46,43 @@ func _test_chart(chart: Chart, pace: String) -> void:
 		for beat in chart.lines(deck, 0.0, chart.length):
 			clean = clean and chart.target(deck, "slider", beat) > Chart.CLOSED
 		_check(clean, "%s: lines fall only on an open deck %d" % [pace, deck])
+		if chart.track:
+			continue
 		for stem in Chart.STEMS:
 			_check(ResourceLoader.exists(chart.decks[deck].stems[stem]), "stem exists: %s" % chart.decks[deck].stems[stem])
 			var stream: AudioStream = load(chart.decks[deck].stems[stem])
 			_check(stream.get_length() >= chart.to_seconds(chart.length + Chart.OUTRO), "stem is long enough: %s %d" % [stem, deck])
-	_check(absf(chart.to_beats(chart.to_seconds(33.5)) - 33.5) < 1e-6, "beats and seconds agree")
+	if chart.track and ResourceLoader.exists(chart.track): # the song itself is not in the repository
+		var stream: AudioStream = load(chart.track)
+		_check(stream.get_length() >= chart.to_seconds(chart.length), "%s: the song is as long as its chart" % pace)
+	for beat in [33.5, 305.0, 307.9, 320.0]: # Rockabye waits in bar 76
+		_check(absf(chart.to_beats(chart.to_seconds(beat)) - beat) < 1e-6, "%s: beats and seconds agree at %.1f" % [pace, beat])
+
+
+## Every pace of a song mixes the movements of both hands, and asks for more of that than of presses.
+func _test_mixture(chart: Chart, title: String) -> void:
+	var counts := {counter = 0, cross = 0, widths = 0}
+	for i in chart.moves.size():
+		var one := chart.moves[i]
+		for j in range(i + 1, chart.moves.size()):
+			var other := chart.moves[j]
+			if one.deck == other.deck or not is_equal_approx(one.end, other.end):
+				continue
+			var ways := [_way(chart, one), _way(chart, other)]
+			if one.control == "wheel" and other.control == "wheel" and ways[0] * ways[1] < 0.0:
+				counts.counter += 1
+			elif [one.control, other.control] in [["wheel", "slider"], ["slider", "wheel"]]:
+				counts.cross += 1
+	for deck in 2:
+		var turns := chart.moves_of(deck, "knob")
+		for i in range(1, turns.size()):
+			counts.widths += int(turns[i].end - turns[i - 1].end <= 2.0)
+	_check(counts.values().min() >= 8, "%s mixes its movements: %s" % [title, counts])
+	_check(chart.moves.size() > chart.strikes.size(), "%s asks for more moves than presses" % title)
+
+
+func _way(chart: Chart, move: Chart.Move) -> float:
+	return move.to - chart.target(move.deck, move.control, move.start)
 
 
 func _test_world(level: LevelList.Entry) -> void:
@@ -68,9 +104,11 @@ func _test_live() -> void:
 	live.follow(FRAME)
 	_check(is_equal_approx(live.since_hit(0, 1), 1.0) and live.since_hit(1, 1) == INF, "worlds can ask when a stem last hit")
 	_check(live.drop == 0.0 and live.to_drop == 3.0 and live.build > 0.8, "worlds feel a drop coming")
+	_check(live.dark == 1.0 and live.blaze == 0.0, "the lights are out before a drop")
 	session.update(8.0, FRAME)
 	live.follow(FRAME)
 	_check(live.drop == 1.0 and live.build == 0.0 and live.since_drop == 0.0, "worlds feel a drop land")
+	_check(live.dark == 0.0 and live.blaze == 1.0, "all lights come on at a drop")
 
 
 func _play(chart: Chart, controls: Controls) -> Session:
@@ -84,7 +122,7 @@ func _test_scores(chart: Chart, pace: String) -> void:
 	var perfect := _play(chart, AutoControls.new(chart))
 	_check(perfect.purity() > 0.999, "%s: playing the chart as written is 100%% pure (got %.3f)" % [pace, perfect.purity()])
 	var late := _play(chart, LateControls.new(chart))
-	_check(late.purity() > 0.7 and late.purity() < 0.98, "%s: playing a quarter second late is good, not perfect (got %.2f)" % [pace, late.purity()])
+	_check(late.purity() > 0.7 and late.purity() < 0.99, "%s: playing a tenth of a second late is good, not perfect (got %.2f)" % [pace, late.purity()])
 	var idle := _play(chart, Controls.new())
 	_check(idle.purity() < 0.45, "%s: touching nothing scores under 45%% (got %.2f)" % [pace, idle.purity()])
 	_check(idle.strikes.values().all(func(s: int) -> bool: return s == Session.Line.MISSED), "%s: touching nothing hits no strikes" % pace)
@@ -92,7 +130,7 @@ func _test_scores(chart: Chart, pace: String) -> void:
 
 func _test_paces() -> void:
 	var counts := []
-	for level in LevelList.all():
+	for level in LevelList.all(true):
 		counts.clear()
 		for pace in 3:
 			var chart := Chart.load_file(level.path, pace)
@@ -128,7 +166,7 @@ func _test_shapes() -> void:
 
 
 func _test_judging() -> void:
-	for case in [[0.0, true], [0.4, true], [-0.4, true], [0.5, false], [-0.5, false]]:
+	for case in [[0.0, true], [0.3, true], [-0.3, true], [0.4, false], [-0.4, false]]:
 		var chart := _sample([], [{pace = 0, beat = 8, deck = 1}])
 		var controls := Controls.new()
 		var session := Session.new(chart, controls)
@@ -152,29 +190,100 @@ func _test_judging() -> void:
 
 
 func _test_controls() -> void:
-	_check(PlayerControls.rim_position(0, Vector2(0.2, 0.1)) == -1.0, "a resting stick leaves the wheel alone")
-	_check(is_equal_approx(PlayerControls.rim_position(0, Vector2(-1, 0)), 0.5), "left stick left is the middle of the left rim")
-	_check(is_equal_approx(PlayerControls.rim_position(1, Vector2(1, 0)), 0.5), "right stick right is the middle of the right rim")
-	_check(PlayerControls.rim_position(0, Vector2(0, 1)) == 0.0 and PlayerControls.rim_position(0, Vector2(-0.1, -1)) == 1.0, "down is bass, up is air")
-	_check(PlayerControls.rim_position(0, Vector2(1, 0)) == -1.0, "a stick pointing across the dial is ignored")
 	var controls := PlayerControls.new()
+	controls.reset(_sample([]))
 	var press := InputEventJoypadButton.new()
 	press.pressed = true
 	press.button_index = JOY_BUTTON_DPAD_RIGHT
 	controls.note(press)
-	press.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	press.button_index = JOY_BUTTON_RIGHT_STICK
 	controls.note(press)
 	controls.poll(0.0, FRAME)
 	_check(controls.decks[0].knob == 2 and controls.decks[1].struck and not controls.decks[0].struck, "buttons reach the right deck")
 	controls.poll(0.0, FRAME)
 	_check(controls.decks[0].knob == 2 and not controls.decks[1].struck, "a press counts once")
+	_test_stick()
+	_test_board()
+
+
+## A thumbstick springs back, so what it set must stay.
+func _test_stick() -> void:
+	_check(PlayerControls.shape(Vector2(0.15, -0.2)) == Vector2.ZERO, "a resting stick does nothing")
+	_check(PlayerControls.shape(Vector2(0.9, 0.35)).y == 0.0, "a slightly tilted stick only turns")
+	var tilted := PlayerControls.shape(Vector2(0.7, 0.7))
+	_check(tilted.x > 0.0 and tilted.y > 0.0, "a diagonal stick does both")
+	var controls := PlayerControls.new()
+	controls.reset(_sample([]))
+	for deck in controls.decks:
+		deck.wheel = 0.5
+		deck.slider = 0.5
+	var before := [controls.decks[0].slider, controls.decks[1].wheel]
+	for step in 12:
+		controls.read_stick(0, Vector2(1, 0), 0.0, FRAME)
+		controls.read_stick(1, Vector2(1, 0), 0.0, FRAME)
+	_check(controls.decks[0].wheel > 0.6 and controls.decks[1].wheel < 0.4, "right turns clockwise: left port up, right port down")
+	_check(controls.decks[0].slider == before[0], "turning leaves the width alone")
+	var turned := controls.decks[0].wheel
+	for step in 12:
+		controls.read_stick(0, Vector2(0, 1), 0.0, FRAME)
+	var wide := controls.decks[0].slider
+	_check(wide > before[0] + 0.1 and controls.decks[0].wheel == turned, "up opens the port and doesn't turn it")
+	controls.read_stick(0, Vector2.ZERO, 0.0, FRAME)
+	_check(controls.decks[0].slider == wide and controls.decks[0].wheel == turned, "both stay when the stick is let go")
+
+
+## The board's slider and knob stay where they are put; its turntable sends a speed.
+func _test_board() -> void:
+	var controls := PlayerControls.new(true)
+	controls.reset(_sample([]))
+	controls.decks[0].wheel = 0.2
+	for case in [[-1.0, 0.0], [0.0, 0.5], [1.0, 1.0]]:
+		for step in 30:
+			controls.read_board(0, Vector2(0.0, case[0]), 0, FRAME)
+		_check(absf(controls.decks[0].slider - case[1]) < 0.01, "slider at %.1f opens the port to %.1f" % case)
+	_check(controls.decks[0].wheel == 0.2, "the slider never turns the port")
+	for step in 30: # half a second at 110 degrees per second
+		controls.read_board(0, Vector2(110.0 / PlayerControls.BOARD_TURN, 1.0), 1, FRAME)
+	_check(absf(controls.decks[0].wheel - 0.7) < 0.01 and controls.decks[0].slider > 0.99, "the port turns as far as the turntable")
+	_check(controls.decks[0].knob == 2, "knob held right is high")
+	controls.read_board(0, Vector2(0, 1), 0, FRAME)
+	_check(controls.decks[0].knob == 1, "knob in the middle is medium")
+
+
+func _test_arrivals() -> void:
+	for case in [[0.75, 1], [0.25, 0]]:
+		var chart := _sample([_move(0, "wheel", 0.75)])
+		var controls := Controls.new()
+		var session := Session.new(chart, controls)
+		var heard: Array[float] = []
+		session.arrived.connect(func(_deck: int, _control: String) -> void: heard.append(session.beat))
+		controls.decks[0].wheel = case[0]
+		for step in 200:
+			session.update(14.0 + step * 0.02, FRAME)
+		_check(heard.size() == case[1] and (heard.is_empty() or absf(heard[0] - 16.0) < 0.03), "a move that is done in time sounds once, on its beat: %s" % [heard])
+
+
+func _test_strays() -> void:
+	for both in [true, false]:
+		var session := Session.new(_sample([_move(0, "wheel", 0.75), _move(1, "wheel", 0.75)]), Controls.new(), both)
+		var heard := []
+		session.arrived.connect(func(deck: int, _control: String) -> void: heard.append([deck, true]))
+		session.strayed.connect(func(deck: int, _control: String) -> void: heard.append([deck, false]))
+		session.update(16.0, FRAME)
+		session.update(18.0, FRAME)
+		_check(heard == ([[0, false], [1, false]] if both else [[0, false]]), "a missed move is told once, and only for the player's decks: %s" % [heard])
 
 
 func _test_mixer() -> void:
+	var chart := _sample([_move(0, "wheel", 0.75)])
+	var session := Session.new(chart, Controls.new())
+	session.controls.decks[0].slider = 0.0
+	session.update(20.0, FRAME)
+	_check(Session.port_open(session.written.decks[0], 2) == 1.0 and session.stem_open(0, 2) == 0.0, "the music follows the chart, whatever the player does")
 	_check(StemMixer.stem_gain(0.0) == 0.0 and StemMixer.stem_gain(1.0) == 1.0, "a stem goes from silent to full")
 
 
-## Follows the chart a quarter of a second late, like a person reacting.
+## Follows the chart a tenth of a second late, like a person reacting.
 class LateControls extends AutoControls:
 	func poll(beat: float, delta: float) -> void:
-		super.poll(beat - 0.5, delta)
+		super.poll(beat - 0.1 * _chart.bpm / 60.0, delta)

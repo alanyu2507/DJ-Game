@@ -8,7 +8,6 @@ const SERIF := preload("res://stage/fonts/bodoni-moda.woff2")
 const PALE := Color(0.88, 0.94, 1.0)
 const NAVY := Color(0.012, 0.016, 0.075)
 const MINT := Color(0.55, 1.0, 0.82)
-const STEMS: Array[String] = ["BASS", "DRUMS", "CHORDS", "AIR"]
 
 var camera: Camera3D
 
@@ -137,7 +136,7 @@ func _draw_window(deck: int) -> void:
 	for corner: Vector2 in [from, to, Vector2(from.x, to.y), Vector2(to.x, from.y)]:
 		draw_rect(Rect2(corner - Vector2.ONE * dot * 0.5, Vector2.ONE * dot), PALE)
 	var id: int = _window_stems[deck]
-	var words := "%s %d%%" % [STEMS[id % 4], roundi(_colonies[id].grown * 100.0)]
+	var words := "%s %d%%" % [_live.chart.stem_names[id % 4].to_upper(), roundi(_colonies[id].grown * 100.0)]
 	var letter := 0.036
 	var wide := SANS.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(int(letter * _unit), 11)).x + _unit * 0.03
 	var plate := Rect2(Vector2(from.x, to.y), Vector2(wide, _unit * 0.05))

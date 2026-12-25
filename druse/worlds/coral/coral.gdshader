@@ -23,6 +23,7 @@ varying float far_along;
 varying float wave;
 varying vec3 own;
 varying vec3 world_at;
+varying vec3 shown; // light of the level and the hits here
 
 uniform float day = 1.0; // light from the surface
 
@@ -65,6 +66,9 @@ void fragment() {
 	float open = COLOR.r;
 	float tips = COLOR.g;
 	float pit = COLOR.b;
+	vec2 spot_ = rig_spot(SCREEN_UV, VIEWPORT_SIZE);
+	vec3 wash = rig_wash(spot_);
+	shown = vec3(rig_house(spot_)) + wash;
 	int look = look_at(SCREEN_UV);
 	float dot_size = VIEWPORT_SIZE.y / 720.0;
 	float grain = dots(FRAGCOORD.xy / dot_size);
@@ -103,7 +107,7 @@ void fragment() {
 	}
 	light_ += mix(body, vec3(0.6, 0.85, 1.0), 0.6) * rim * 0.28 * open;
 	light_ += vec3(0.7, 1.0, 0.95) * scan_line(SCREEN_UV, VIEWPORT_SIZE.y) * 0.8 * step(scan, 0.999);
-	light_ *= 1.0 + 0.8 * drop + 0.3 * build * tips;
+	light_ *= 1.0 + 0.2 * drop + 0.3 * build * tips;
 
 	flesh *= mix(vec3(0.45, 0.85, 1.7), vec3(1.0), smoothstep(0.2, 1.0, distance_dim));
 	ALBEDO = flesh * distance_dim * mix(0.25, 1.0, open);
@@ -117,17 +121,21 @@ void fragment() {
 	vec3 ray = world_at - CAMERA_POSITION_WORLD;
 	float far = length(ray);
 	vec3 air = 1.0 - exp(-rig_air(CAMERA_POSITION_WORLD, ray / far, far, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
-	EMISSION = air + clamp(light_, 0.0, 4.0) * distance_dim * (0.35 + 0.65 * day) + water * (1.0 - distance_dim);
+	vec3 own_light = clamp(light_, 0.0, 4.0) * distance_dim * (0.35 + 0.65 * day) + water * (1.0 - distance_dim);
+	// A hit's light falls on the reef from the dial.
+	own_light += flesh * wash * (0.25 + 0.75 * top) * mix(0.35, 1.0, distance_dim) * open * 0.9;
+	EMISSION = air + own_light * shown;
 }
 
 // Plain shading with a soft wet sheen. Always finite: one broken pixel here would be spread
 // into a blot by the blur of the dial's glass.
 void light() {
+	vec3 lit_by = LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? shown : mix(shown, vec3(1.0), 0.3));
 	float lit = max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION;
 	vec3 half_way = LIGHT + VIEW;
 	float sheen = max(dot(NORMAL, half_way) / max(length(half_way), 0.01), 0.0);
 	sheen *= sheen * sheen * sheen;
 	sheen *= sheen * sheen;
-	DIFFUSE_LIGHT += lit * LIGHT_COLOR / PI;
-	SPECULAR_LIGHT += min(lit * sheen, 1.0) * LIGHT_COLOR / PI * 0.06;
+	DIFFUSE_LIGHT += lit * lit_by / PI;
+	SPECULAR_LIGHT += min(lit * sheen, 1.0) * lit_by / PI * 0.06;
 }

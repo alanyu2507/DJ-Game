@@ -69,7 +69,9 @@ void fragment() {
 	color += mix(vec3(0.55, 1.0, 0.85), vec3(0.60, 0.80, 1.0), side) * scan_line(SCREEN_UV, VIEWPORT_SIZE.y) * 0.30 * step(scan, 0.999);
 	vec3 ray = rig_ray(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
 	vec3 wall = CAMERA_POSITION_WORLD + ray * ((-7.0 - CAMERA_POSITION_WORLD.z) / ray.z);
-	color *= 0.45 + 0.55 * day;
+	vec2 spot_ = rig_spot(SCREEN_UV, VIEWPORT_SIZE);
+	vec3 wash = rig_wash(spot_);
+	color *= (0.45 + 0.55 * day) * rig_house(spot_) + wash * 1.1;
 	color += body * stipple * rig_on(wall, vec3(0.0, 0.0, 1.0)) * 0.8;
 	color = with_air(color, rig_air(CAMERA_POSITION_WORLD, ray, 12.0, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
 	ALBEDO = color + (dots(FRAGCOORD.xy) - 0.5) / 255.0;

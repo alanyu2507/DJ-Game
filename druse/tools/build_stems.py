@@ -1,6 +1,7 @@
 """Splits a finished track into the four stems the crystals play: bass, drums, chords, air.
 
     python tools/build_stems.py SONG.flac MODEL_DIR OUT_DIR [start_seconds seconds]
+    python tools/build_stems.py --vocals SONG.flac MODEL_DIR OUT_DIR   (for sung songs: "air" is the voice)
 
 MODEL_DIR holds kuielab_a_drums.onnx and kuielab_a_bass.onnx (MIT licence, from
 https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models).
@@ -8,6 +9,7 @@ Needs numpy, scipy, soundfile and onnxruntime.
 
 The models only find the bass and the drums. Everything left over is divided by pitch
 into chords (low) and air (high), so the four stems always add up to the original song.
+With --vocals (needs kuielab_a_vocals.onnx too), air is the voice and chords is everything else.
 """
 import sys
 from pathlib import Path
@@ -21,7 +23,7 @@ RATE = 44100
 HOP = 1024
 BASS_HZ = 150  # anything lower that is not a drum belongs to the bass
 SPLIT_HZ = 1400  # chords below, air above
-FFT_SIZE = {"drums": 4096, "bass": 16384}
+FFT_SIZE = {"drums": 4096, "bass": 16384, "vocals": 6144}
 
 
 def extract(mix, model, size):
@@ -53,10 +55,15 @@ def extract(mix, model, size):
     return out[:, half:half + mix.shape[1]]
 
 
-def split(mix, model_dir):
+def split(mix, model_dir, sung=False):
     drums = extract(mix, model_dir / "kuielab_a_drums.onnx", FFT_SIZE["drums"])
     bass = extract(mix, model_dir / "kuielab_a_bass.onnx", FFT_SIZE["bass"])
     rest = mix - drums - bass
+    if sung:
+        voice = extract(mix, model_dir / "kuielab_a_vocals.onnx", FFT_SIZE["vocals"])
+        rest = rest - voice
+        low = below(rest, BASS_HZ, 8191)
+        return {"bass": bass + low, "drums": drums, "chords": rest - low, "air": voice}
     low, middle = below(rest, BASS_HZ, 8191), below(rest, SPLIT_HZ, 1023)
     return {"bass": bass + low, "drums": drums, "chords": middle - low, "air": rest - middle}
 
@@ -66,14 +73,16 @@ def below(wave, hz, taps):
 
 
 def main():
-    song, models, out = map(Path, sys.argv[1:4])
-    span = [float(value) for value in sys.argv[4:6]]
+    sung = "--vocals" in sys.argv
+    args = [arg for arg in sys.argv[1:] if arg != "--vocals"]
+    song, models, out = map(Path, args[:3])
+    span = [float(value) for value in args[3:5]]
     start = round(span[0] * RATE) if span else 0
     count = round(span[1] * RATE) if span else -1
     mix, rate = soundfile.read(song, start=start, frames=count, always_2d=True)
     assert rate == RATE, "resample the song to 44.1 kHz first"
     out.mkdir(parents=True, exist_ok=True)
-    for name, wave in split(mix.T, models).items():
+    for name, wave in split(mix.T, models, sung).items():
         soundfile.write(out / f"{name}.flac", wave.T.clip(-1, 1), RATE)
 
 

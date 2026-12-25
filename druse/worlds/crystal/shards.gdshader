@@ -48,7 +48,9 @@ void fragment() {
 	SPECULAR = 0.9;
 	METALLIC = 0.35;
 	BACKLIGHT = violet * 0.5;
-	EMISSION = violet * (0.02 + 0.10 * edge) + 1.0 - exp(-rig_air(CAMERA_POSITION_WORLD, ray / far, far, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
+	vec2 spot_ = rig_spot(SCREEN_UV, VIEWPORT_SIZE);
+	vec3 wash = rig_wash(spot_);
+	EMISSION = violet * wash * (0.25 + 0.5 * abs(NORMAL.z)) + violet * (0.02 + 0.10 * edge) + 1.0 - exp(-rig_air(CAMERA_POSITION_WORLD, ray / far, far, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)));
 }
 
 // Light bends through thin splinters, so they also glow with a lamp behind them.

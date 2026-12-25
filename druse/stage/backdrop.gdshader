@@ -27,7 +27,8 @@ void fragment() {
 	c = mix(c, bottom, smoothstep(0.5, 1.0, p.y));
 	c = mix(c, pool_color, 0.75 * exp(-dot((p - pool) * vec2(1.5, 1.9), (p - pool) * vec2(1.5, 1.9)) * 5.0));
 	c *= 1.0 - 0.22 * smoothstep(0.35, 0.85, distance(p, vec2(0.45, 0.55)));
-	c *= shade;
+	vec2 spot_ = rig_spot(SCREEN_UV, VIEWPORT_SIZE);
+	c *= shade * rig_house(spot_) + rig_wash(spot_) * 0.75;
 	vec3 eye = CAMERA_POSITION_WORLD;
 	vec3 ray = world - eye;
 	float far = length(ray);

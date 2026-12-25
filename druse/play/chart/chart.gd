@@ -3,10 +3,14 @@ extends RefCounted
 ## One level: a DJ mix written as moves of the wheel, slider and knob, plus strikes.
 ## The same moves draw the dial, mix the stems and score the player.
 ##
+## A level can also be one finished song (`track`), which plays untouched. Both decks then
+## follow stems of that song, and each pace has its own moves and strikes.
+##
 ## Time is in beats. Wheel and slider run from 0 to 1 along the dial's rim, where each
 ## quarter belongs to one stem. The knob is 0, 1 or 2 (low, medium, high).
 
 const STEMS: Array[String] = ["bass", "drums", "chords", "air"]
+const STEM_NAMES: Array[String] = ["Bass", "Drums", "Chords", "Air"]
 const CONTROLS: Array[String] = ["wheel", "slider", "knob"]
 const BEATS_PER_BAR := 4
 ## How much longer or shorter a move takes at each pace: slow, club, peak.
@@ -39,6 +43,11 @@ var bpm := 120.0
 var length := 0.0
 ## Beats of music before beat 0, for getting the hands in place.
 var lead_in := 0.0
+## The song's file if the level is one song, else "".
+var track := ""
+var stem_names := STEM_NAMES
+## Bars in which the song waits: { bar, seconds }, in order.
+var holds: Array = []
 ## Per deck: { song, artist, stems: { name: path }, start: { wheel, slider, knob } }
 var decks: Array = []
 var moves: Array[Move] = []
@@ -71,6 +80,10 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 	chart.length = data.bars * BEATS_PER_BAR
 	chart.lead_in = data.get("lead_in", 0.0)
 	chart.decks = data.decks
+	chart.track = data.get("track", "")
+	chart.holds = data.get("holds", [])
+	if data.has("stem_names"):
+		chart.stem_names = Array(data.stem_names, TYPE_STRING, "", null)
 	chart.drops.assign(data.get("drops", []))
 	chart.drops.sort()
 	chart.levels = music.get("levels", [])
@@ -81,19 +94,24 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 			for beat: float in music.hits[deck][stem]:
 				beats[beat] = true
 			chart.hits[deck][stem] = beats
-	for row in data.moves:
-		if row.pace > pace:
+	if chart.track and chart.levels.size() == 1: # both decks follow the same song
+		chart.levels.append(chart.levels[0])
+		chart.hits[1] = chart.hits[0]
+	var own: Dictionary = data.paces[pace] if data.has("paces") else data
+	var stretch := 1.0 if data.has("paces") else PACE_TIME[pace]
+	for row in own.moves:
+		if row.get("pace", 0) > pace:
 			continue
 		var move := Move.new()
 		move.deck = int(row.deck)
 		move.control = row.control
 		move.end = row.bar * BEATS_PER_BAR
-		move.start = move.end - row.takes * PACE_TIME[pace] * BEATS_PER_BAR
+		move.start = move.end - row.takes * stretch * BEATS_PER_BAR
 		move.to = row.to
 		move.cue = row.cue
 		chart.moves.append(move)
-	for row in data.strikes:
-		if row.pace > pace:
+	for row in own.strikes:
+		if row.get("pace", 0) > pace:
 			continue
 		var strike := Strike.new()
 		strike.deck = int(row.deck)
@@ -178,9 +196,14 @@ func lines(deck: int, from: float, to: float) -> Array[float]:
 	for half in range(maxi(ceili(from * 2.0), 0), ceili(minf(to, length) * 2.0)):
 		var beat := half * 0.5
 		var stem := leading_stem(deck, beat)
-		if stem and hits[deck].get(stem, {}).has(beat) and not _knob_turning(deck, beat):
+		if stem and (hits[deck].get(stem, {}).has(beat) or _knob_lands(deck, beat)) and not _knob_turning(deck, beat):
 			found.append(beat)
 	return found
+
+
+## A new width always shows, even if the song has nothing on that beat.
+func _knob_lands(deck: int, beat: float) -> bool:
+	return track and _by_control[deck].knob.any(func(move: Move) -> bool: return absf(move.end - beat) < 0.01)
 
 
 func _knob_turning(deck: int, beat: float) -> bool:
@@ -210,9 +233,24 @@ func level(deck: int, stem: int, beat: float) -> float:
 	return lerpf(line[int(at)], line[int(at) + 1], at - floorf(at)) / 99.0
 
 
-func to_beats(seconds: float) -> float:
-	return seconds * bpm / 60.0 - lead_in
+func to_beats(at: float) -> float:
+	var beat := at * bpm / 60.0 - lead_in
+	for hold in holds: # sorted; that bar simply lasts longer
+		var first: float = hold.bar * BEATS_PER_BAR
+		if beat <= first:
+			break
+		var longer := BEATS_PER_BAR + float(hold.seconds) * bpm / 60.0
+		beat = minf(beat, first + (beat - first) * BEATS_PER_BAR / longer) if beat < first + longer else beat - longer + BEATS_PER_BAR
+	return beat
 
 
 func to_seconds(beat: float) -> float:
-	return (beat + lead_in) * 60.0 / bpm
+	var at := (beat + lead_in) * 60.0 / bpm
+	for hold in holds:
+		at += float(hold.seconds) * clampf(beat / BEATS_PER_BAR - hold.bar, 0.0, 1.0)
+	return at
+
+
+## Length of a number of beats.
+func seconds(beats: float) -> float:
+	return beats * 60.0 / bpm

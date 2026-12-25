@@ -24,11 +24,13 @@ uniform vec3 block_outer : source_color;
 uniform vec3 line_color : source_color = vec3(1.0);
 uniform vec3 accent : source_color;
 uniform vec3 strike_color : source_color;
+uniform vec3 laser : source_color = vec3(0.25, 0.95, 1.0);
+uniform vec3 laser_loose : source_color = vec3(1.0, 0.32, 0.20);
 uniform vec4 stem_hues[4] : source_color;
 
 // The game, filled in by play_dial.gd every frame.
 const int MAX_BLOCKS = 16;
-const int MAX_MARKS = 16;
+const int MAX_MARKS = 40;
 const int MAX_LINES = 32;
 uniform float beat = 0.0;
 uniform float beats_shown = 8.0;
@@ -39,6 +41,10 @@ uniform int strike_count = 0;
 uniform vec4 falling[MAX_LINES]; // x, y, width, brightness (negative = missed, fading)
 uniform int falling_count = 0;
 uniform vec4 nexts[2]; // per deck where the port goes next: from, to, brightness, how far it has filled
+uniform vec4 aims[2]; // per deck, during a move, where the coming lasers will land: from, to, how far they are, brightness
+uniform vec4 held = vec4(1.0); // how firmly the port's ends hold their lasers: left from, to, right from, to
+uniform vec2 sheared = vec2(0.0); // 1 when a deck cuts both lasers on the beat
+uniform vec4 boxes[2]; // per deck, where a strike bar must be hit: from, to, brightness, how near the next bar is
 uniform vec2 catchers = vec2(0.12); // widths set by the knobs
 uniform vec2 caught = vec2(0.0);
 uniform vec2 sparks = vec2(0.0);
@@ -138,6 +144,12 @@ vec3 block_light(float r) {
 	return mix(c, block_outer, smoothstep(0.62, OUTER, r) * 0.45);
 }
 
+// Distance to a straight line out from the dial's middle at rim position s.
+float ray(float r, float angle, float s) {
+	float off = angle - RIM_FROM - RIM_SPAN * s;
+	return abs(sin(clamp(off, -1.57, 1.57))) * r;
+}
+
 // The coming mix: bars of colored light in the glass. glow is added, veil dims what is behind.
 void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec3 cut_normal, inout vec2 notes) {
 	float side = piece == 0 ? -1.0 : 1.0;
@@ -147,6 +159,8 @@ void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec
 	vec2 radial = p / max(r, 1e-4);
 	vec2 tangent = vec2(-radial.y, radial.x) * side;
 	float kick = exp(-fract(beat) * 4.0) * step(0.0, beat);
+	vec2 hold = deck == 0 ? held.xy : held.zw;
+	float whole_hold = min(hold.x, hold.y);
 
 	for (int i = 0; i < block_count; i++) {
 		vec2 out_;
@@ -155,6 +169,9 @@ void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec
 			continue;
 		}
 		vec3 c = block_light(r);
+		// Light that nobody cuts goes to waste: it is gray until the port is in place
+		float arrived = smoothstep(OUTER - 0.02, OUTER - 0.002, blocks[i].w);
+		c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * 0.42, (1.0 - whole_hold) * arrived);
 		float born = smoothstep(INNER - 0.01, INNER + 0.20, r); // it lights up on its way out
 		float lit = fill(d, pixel);
 		float near_rim = smoothstep(0.55, OUTER, r);
@@ -178,6 +195,23 @@ void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec
 		notes.y = max(notes.y, lit * born);
 	}
 
+	// The box a bar has to be in when the button is pressed. It fills as the bar comes in.
+	vec4 slot = boxes[deck];
+	if (slot.z > 0.001) {
+		float code = float(deck) * 2.0;
+		vec2 out_;
+		float d = wedge(r, angle, vec4(slot.x + code, slot.y + code, OUTER - 0.040, OUTER + 0.040), out_);
+		float frame = fill(abs(d) - mix(0.0050, 0.0075, slot.w), pixel) * slot.z;
+		float body = fill(d, pixel) * slot.z;
+		vec3 c = mix(strike_color, vec3(1.0), 0.85);
+		veil *= 1.0 - max(frame, body * 0.45);
+		glow = mix(glow, glow * 0.35 + strike_color * 0.40 * slot.w * slot.w, body);
+		float struck = deck == 0 ? sparks.x : sparks.y; // the blow itself, gone in a few frames
+		glow += (strike_color + 0.35) * body * pow(struck, 5.0) * 1.5;
+		glow = mix(glow, c * (0.95 + 0.9 * slot.w), frame);
+		glow += strike_color * exp(-abs(d) * 60.0) * (0.12 + 0.40 * slot.w) * slot.z;
+	}
+
 	for (int i = 0; i < strike_count; i++) {
 		vec2 out_;
 		float d = wedge(r, angle, vec4(strikes[i].xy, strikes[i].z - 0.013, strikes[i].z + 0.013), out_);
@@ -189,6 +223,41 @@ void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec
 		veil *= 1.0 - core;
 		glow = mix(glow, strike_color * 1.7 + 0.25, core);
 		glow += strike_color * exp(-max(d, 0.0) * 30.0) * (1.0 - core) * strikes[i].w * (0.30 + 0.45 * close);
+	}
+
+	// Each edge of the light is a laser. It ends at the rim if the port's end is there to cut it.
+	for (int i = 0; i < block_count; i++) {
+		if ((blocks[i].x > 1.5) != (deck == 1)) {
+			continue;
+		}
+		float arrived = smoothstep(OUTER - 0.10, OUTER, blocks[i].w);
+		float head = blocks[i].w + arrived * 0.15;
+		float reach = smoothstep(blocks[i].z - 0.01, blocks[i].z + 0.01, r) * smoothstep(head + 0.006, head - 0.006, r);
+		float born = smoothstep(INNER - 0.01, INNER + 0.16, r);
+		for (int end = 0; end < 2; end++) {
+			float s = (end == 0 ? blocks[i].x : blocks[i].y) - float(deck) * 2.0;
+			float d = ray(r, angle, s);
+			float loose = (1.0 - (end == 0 ? hold.x : hold.y)) * arrived;
+			vec3 c = mix(laser, laser_loose, loose * smoothstep(0.45, 0.80, r));
+			float core = fill(d - 0.0042, pixel) * reach * born;
+			veil *= 1.0 - core;
+			glow = mix(glow, mix(c, vec3(1.0), 0.5) * 1.75, core);
+			glow += c * (exp(-d * 85.0) * 0.75 + exp(-d * 24.0) * 0.16) * (1.0 - core) * reach * born;
+			// The front of a coming laser is its brightest point
+			float tip = length(vec2(d, r - blocks[i].w));
+			glow += mix(c, vec3(1.0), 0.6) * exp(-tip * 60.0) * 1.2 * (1.0 - arrived) * born;
+			// and where it is cut it burns
+			vec2 burn = vec2(d, r - 0.945);
+			glow += mix(laser, vec3(1.0), 0.7) * exp(-length(burn) * 42.0) * arrived * (1.0 - loose) * (0.8 + 1.4 * (deck == 0 ? sheared.x : sheared.y));
+		}
+	}
+
+	// During a move two fine sights run ahead of the coming lasers to the places they will hit
+	vec4 aim = aims[deck];
+	if (aim.w > 0.001) {
+		float d = min(ray(r, angle, aim.x), ray(r, angle, aim.y));
+		float reach = smoothstep(aim.z, aim.z + 0.02, r) * smoothstep(0.955, 0.94, r);
+		glow += laser * (fill(d - 0.0016, pixel) * 0.95 + exp(-d * 90.0) * 0.22) * reach * aim.w;
 	}
 
 	// Where the port goes next: light gathers on the rim there, and is full when it is time

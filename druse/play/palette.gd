@@ -16,6 +16,12 @@ extends Resource
 ## Strike bars, and the flash when one is hit.
 @export var strike := Color(0.79, 0.93, 0.20)
 
+@export_group("Lasers")
+## The edges of the coming light, and the sparks when the port's ends cut them.
+@export var laser := Color(0.25, 0.95, 1.0)
+## A laser that missed its end and runs on past the glass.
+@export var laser_loose := Color(1.0, 0.32, 0.20)
+
 @export_group("Glass")
 ## What the glass lets through at its full thickness. Dark enough for the notes to glow.
 @export var glass_tint := Color(0.56, 0.52, 0.68)
@@ -47,7 +53,7 @@ extends Resource
 func paint_dial(glass: ShaderMaterial) -> void:
 	for pair in [["tint", glass_tint], ["milk", milk], ["edge_light", edge_light], ["accent", accent], ["strike_color", strike],
 			["line_color", line], ["block_inner", block_inner], ["block_middle", block_middle],
-			["block_outer", block_outer], ["stem_hues", PackedColorArray(stems)]]:
+			["block_outer", block_outer], ["laser", laser], ["laser_loose", laser_loose], ["stem_hues", PackedColorArray(stems)]]:
 		glass.set_shader_parameter(pair[0], pair[1])
 
 

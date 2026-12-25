@@ -7,6 +7,7 @@ uniform sampler2D studio : hint_default_black, repeat_enable, filter_linear_mipm
 uniform float side = 1.0; // -1 left deck, 1 right deck
 uniform vec2 port = vec2(0.0); // from, to along the rim
 uniform float fits = 1.0;
+uniform float grow = 1.0; // thicker than the sleeve, for its two ends
 uniform float power = 0.0; // how loud the deck is heard
 uniform float spark = 0.0;
 uniform vec3 light : source_color = vec3(1.0);
@@ -31,7 +32,7 @@ void vertex() {
 	NORMAL.y += VERTEX.y * 16.0 * step(0.5, abs(NORMAL.z)); // the front is slightly round
 	NORMAL = normalize(NORMAL);
 	NORMAL = vec3(out_ * NORMAL.y + along * NORMAL.x, NORMAL.z);
-	VERTEX = vec3(out_ * (1.004 + VERTEX.y), VERTEX.z);
+	VERTEX = vec3(out_ * (1.004 + VERTEX.y * grow), VERTEX.z * mix(1.0, grow, 0.4));
 }
 
 vec3 studio_at(vec3 d, float lod) {

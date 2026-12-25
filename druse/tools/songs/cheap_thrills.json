@@ -1,0 +1,26 @@
+{
+ "title": "Cheap Thrills",
+ "artist": "Sia ft. Sean Paul",
+ "name": "Thrills",
+ "order": 11,
+ "world": "res://worlds/particles/particles.tscn",
+ "bpm": 90,
+ "first_beat": 1.521,
+ "bars": 78,
+ "gain_db": -1.5,
+ "sections": [
+  {"bar": 0, "name": "Intro", "hands": [["drums", "chords"], ["air", "chords"]], "open": 0.25, "notes": 0.7, "knob": 2},
+  {"bar": 8, "name": "Verse", "hands": [["drums", "bass"], ["air"]], "open": 0.25, "notes": 0.9, "knob": 1, "drop": true},
+  {"bar": 12, "name": "Build", "hands": [["bass", "drums"], ["air", "chords"]], "open": 0.3, "notes": 1, "knob": 2},
+  {"bar": 16, "name": "Chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.45, "notes": 1.2, "knob": 2, "drop": true},
+  {"bar": 24, "name": "Post-chorus", "hands": [["drums", "chords"], ["chords", "air"]], "open": 0.25, "notes": 0.9, "knob": 0},
+  {"bar": 28, "name": "Verse", "hands": [["drums", "bass"], ["air"]], "open": 0.25, "notes": 0.9, "knob": 1},
+  {"bar": 32, "name": "Build", "hands": [["bass", "drums"], ["air", "chords"]], "open": 0.3, "notes": 1, "knob": 2},
+  {"bar": 36, "name": "Chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.45, "notes": 1.2, "knob": 2, "drop": true},
+  {"bar": 44, "name": "Sean Paul", "hands": [["drums", "chords"], ["air", "chords"]], "open": 0.25, "notes": 1, "knob": 0},
+  {"bar": 52, "name": "Hook", "hands": [["drums", "chords"], ["chords", "air"]], "open": 0.3, "notes": 1, "knob": 2},
+  {"bar": 60, "name": "Build", "hands": [["bass", "drums"], ["air"]], "open": 0.3, "notes": 1, "knob": 1, "drop": true},
+  {"bar": 64, "name": "Chorus", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.5, "notes": 1.25, "knob": 2, "drop": true},
+  {"bar": 72, "name": "Outro", "hands": [["drums", "chords"], ["chords", "air"]], "open": 0.3, "notes": 0.9, "knob": 0}
+ ]
+}

@@ -48,7 +48,11 @@ void fragment() {
 	float left = smoothstep(-0.2, 2.4, dot(p, normalize(vec2(-0.9, 0.35)))) * 0.35;
 	vec3 color = vec3(0.075, 0.079, 0.092) * (air + left) * gray * 0.7 + vec3(0.0012, 0.0012, 0.002);
 
-	vec3 light = sharp + soft * trail_amount;
+	vec2 spot_ = rig_spot(SCREEN_UV, VIEWPORT_SIZE);
+	vec3 wash = rig_wash(spot_);
+	vec3 shown = vec3(rig_house(spot_)) + wash * 1.7;
+	color = color * shown + vec3(0.10, 0.10, 0.13) * wash;
+	vec3 light = (sharp + soft * trail_amount) * shown;
 	vec3 ray = rig_ray(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
 	light += rig_air(CAMERA_POSITION_WORLD, ray, 14.0, 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)) * 0.8;
 	color += (1.0 - exp(-light * exposure)) * 1.08;
