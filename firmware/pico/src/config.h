@@ -7,7 +7,6 @@ namespace config {
 // STM32 link, UART0
 constexpr uint32_t LINK_TX_PIN = 16;  // to STM32 PA10 (D2)
 constexpr uint32_t LINK_RX_PIN = 17;  // from STM32 PA9 (D8)
-constexpr float STATES_PER_SECOND = 500.0f;
 
 constexpr uint32_t COMMAND_PERIOD_MS = 10;
 constexpr uint32_t STATE_TIMEOUT_MS = 100;   // no STATE for this long: release every control
@@ -21,15 +20,24 @@ constexpr uint32_t WATCHDOG_MS = 250;
 // Turntables: the platter speed that moves the stick all the way. 1 turn/s = 360 degrees/s,
 // which is what the game's Board mode expects.
 constexpr float FULL_STICK_TURNS_PER_SECOND = 1.0f;
-constexpr float TURN_DEADBAND = 0.02f;       // turns/s, hides encoder noise at rest
 
-// A vibrating platter's own shaking must not move the stick. Raise these if it still trembles.
-constexpr float VIBRATING_DEADBAND = 0.05f;
-constexpr float MIN_SMOOTHING_STATES = 5.0f;     // 10 ms, always rounded to whole vibration cycles
-constexpr uint32_t VIBRATION_FADE_MS = 30;       // it still shakes this long after its end
+// When a push on a platter counts as a hand. `python tools/dj_tool.py noise` measures how close
+// the motors come to HAND_START by themselves. Raise it if a spinning platter still moves the
+// stick; lower it if a soft push does nothing.
+constexpr float HAND_START = 0.1f;         // turns/s, for a push that lasts
+constexpr float HAND_LASTS_S = 0.25f;      // stopping a platter by hand counts after about 50 ms
+constexpr float HAND_SMOOTHING_S = 0.06f;  // of the stick while a hand is there
+constexpr float HAND_STOP = 0.06f;         // turns/s; the hand is gone once the push, averaged
+constexpr float HAND_STOP_S = 0.12f;       // over HAND_STOP_S, stays below this for half as long
+constexpr float RAMP_SETTLE_S = 0.3f;      // the stick stays centered while a motor changes speed,
+constexpr float RAMP_LIMIT_S = 3.0f;       // and until the platter has caught up, but not longer
 
 // Sliders and knobs, 0-4095. Flip one of these if a control works backwards.
 constexpr bool SLIDER_INVERTED[2] = {false, false};   // {left, right}
+constexpr float SLIDER_START = 40.0f;       // a resting slider has to move this far to count
+constexpr float SLIDER_CHECK_S = 0.1f;      // it rests again once it moves less than half that in this time
+constexpr float SLIDER_SMOOTHING_S = 0.03f;
+constexpr float SLIDER_END_MARGIN = 60.0f;  // so that it still reaches both ends
 constexpr bool KNOB_INVERTED[2] = {false, false};
 constexpr int KNOB_LOW_BELOW = 1365;
 constexpr int KNOB_HIGH_ABOVE = 2730;

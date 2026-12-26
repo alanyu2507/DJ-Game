@@ -14,8 +14,7 @@ int readAdc(uint16_t raw, bool inverted) {
     return inverted ? ADC_MAX - value : value;
 }
 
-uint8_t speedToStick(float speed, float deadband) {
-    if (fabsf(speed) < deadband) return CENTER;
+uint8_t speedToStick(float speed) {
     const float push = fmaxf(-1.0f, fminf(1.0f, speed / config::FULL_STICK_TURNS_PER_SECOND));
     return static_cast<uint8_t>(CENTER + lroundf(push * (push < 0 ? 128.0f : 127.0f)));
 }
@@ -26,13 +25,12 @@ uint8_t sliderToStick(int value) {
 
 }  // namespace
 
-GamepadState Controls::map(const dj::StatePayload &state, const float (&vibrationHz)[2]) {
-    readPlatters(state);
+GamepadState Controls::map(const dj::StatePayload &state) {
+    read(state);
     GamepadState pad;
     for (int side = 0; side < 2; ++side) {
-        pad.stick[side].x = speedToStick(push_[side].value(vibrationHz[side]),
-                                         vibrationHz[side] > 0.0f ? config::VIBRATING_DEADBAND : config::TURN_DEADBAND);
-        pad.stick[side].y = sliderToStick(readAdc(state.slider[side], config::SLIDER_INVERTED[side]));
+        pad.stick[side].x = speedToStick(hand_[side].speed());
+        pad.stick[side].y = sliderToStick(slider_[side].value());
         pad.stickPressed[side] = state.button[side] != 0;
         region_[side] = knobRegion(readAdc(state.knob[side], config::KNOB_INVERTED[side]), region_[side]);
     }
@@ -44,18 +42,24 @@ GamepadState Controls::map(const dj::StatePayload &state, const float (&vibratio
 }
 
 // Takes in each STATE once: this is called more often than they arrive.
-void Controls::readPlatters(const dj::StatePayload &state) {
-    if (haveState_ && state.uptimeMs == stateMs_) return;
+void Controls::read(const dj::StatePayload &state) {
+    const uint32_t elapsedMs = state.uptimeMs - stateMs_;
+    if (haveState_ && elapsedMs == 0) return;
+    const bool gap = !haveState_ || elapsedMs > config::STATE_TIMEOUT_MS;   // also a restarted STM32
     haveState_ = true;
     stateMs_ = state.uptimeMs;
 
     constexpr uint8_t USABLE = dj::PLATTER_ONLINE | dj::PLATTER_ENCODER_OK;
+    const float seconds = gap ? 0.0f : elapsedMs / 1000.0f;
     for (int side = 0; side < 2; ++side) {
+        if (gap) slider_[side].reset();
+        slider_[side].add(readAdc(state.slider[side], config::SLIDER_INVERTED[side]), seconds);
+
         const dj::PlatterState &platter = state.platter[side];
-        // The speed the player adds: zero at rest and also while the motor spins the platter.
-        const float push = platter.velocity - platter.targetVelocity;
-        if ((platter.flags & USABLE) == USABLE && isfinite(push)) push_[side].add(push);
-        else push_[side].clear();
+        const bool usable = (platter.flags & USABLE) == USABLE && isfinite(platter.velocity)
+                         && isfinite(platter.targetVelocity);
+        if (gap || !usable) hand_[side].reset();
+        if (usable) hand_[side].add(platter.velocity, platter.targetVelocity, seconds);
     }
 }
 

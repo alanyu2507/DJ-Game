@@ -2,6 +2,8 @@
 //
 //   STM32 --STATE--> stm32_link --> Controls ----------> usb_device --> PC
 //   STM32 <-COMMAND- stm32_link <-- PlatterCommander <-- usb_device <-- PC
+#include <math.h>
+
 #include "config.h"
 #include "controls.h"
 #include "hardware/watchdog.h"
@@ -69,16 +71,12 @@ pc_protocol::Status buildStatus(bool watchdogRestart, bool motorsEnabled, uint32
         status.errors[side] = platter.errors;
         status.axisState[side] = platter.axisState;
         status.platterFlags[side] = platter.flags;
+        status.handEvidence[side] = static_cast<int16_t>(lroundf(controls.hand(side).evidence() * 1000.0f));
     }
     const float volts = stm32_link::telemetry().platter[0].busVolts;
     status.busCentivolts = volts > 0.0f && volts < 655.0f ? static_cast<uint16_t>(volts * 100.0f) : 0;
     status.slowestLoopUs = saturate16(slowestLoopUs);
     return status;
-}
-
-GamepadState readControls() {
-    const uint32_t now = nowMs();
-    return controls.map(stm32_link::state(), {commander.vibrationHz(0, now), commander.vibrationHz(1, now)});
 }
 
 void restartIfAsked() {
@@ -110,7 +108,7 @@ int main() {
         usb_device::poll();
 
         const bool linkAlive = stm32_link::alive();
-        usb_device::sendInput(linkAlive ? readControls() : GamepadState{});
+        usb_device::sendInput(linkAlive ? controls.map(stm32_link::state()) : GamepadState{});
 
         if (commandTimer.due(nowMs())) {
             const dj::CommandPayload command = commander.build(nowMs());

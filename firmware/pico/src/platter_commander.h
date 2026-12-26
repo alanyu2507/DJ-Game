@@ -21,15 +21,11 @@ public:
 
     bool gameAlive(uint32_t nowMs) const;
 
-    // What this platter is shaking at now. 0 = nothing.
-    float vibrationHz(int side, uint32_t nowMs) const;
-
 private:
     enum class Source : uint8_t { None, Game, Rumble };
     struct Vibration {
         Source source = Source::None;   // who started the last one
         uint32_t startedAtMs = 0;
-        uint32_t endsAtMs = 0;
     };
 
     void playRumble(int side, uint32_t nowMs);

@@ -53,13 +53,6 @@ bool PlatterCommander::gameAlive(uint32_t nowMs) const {
     return usbActive_ && haveGame_ && nowMs - gameAtMs_ < config::GAME_TIMEOUT_MS;
 }
 
-float PlatterCommander::vibrationHz(int side, uint32_t nowMs) const {
-    const Vibration &vibration = vibration_[side];
-    if (vibration.source == Source::None) return 0.0f;
-    const uint32_t lastsMs = vibration.endsAtMs - vibration.startedAtMs + config::VIBRATION_FADE_MS;
-    return nowMs - vibration.startedAtMs < lastsMs ? command_.platter[side].vibrationHz : 0.0f;
-}
-
 // Rumble only shakes platters that the game is already driving. It never enables a motor.
 void PlatterCommander::playRumble(int side, uint32_t nowMs) {
     Vibration &vibration = vibration_[side];
@@ -67,13 +60,10 @@ void PlatterCommander::playRumble(int side, uint32_t nowMs) {
     const bool strong = rumble_.strong >= rumble_.weak;
     const uint8_t level = strong ? rumble_.strong : rumble_.weak;
     if (level == 0) {
-        if (rumbling && command_.platter[side].vibrationStrength > 0.0f) {
-            command_.platter[side].vibrationStrength = 0.0f;   // fades it out
-            vibration.endsAtMs = nowMs;
-        }
+        if (rumbling) command_.platter[side].vibrationStrength = 0.0f;   // fades it out
         return;
     }
-    if (vibration.source == Source::Game && nowMs - vibration.startedAtMs < vibration.endsAtMs - vibration.startedAtMs) {
+    if (vibration.source == Source::Game && nowMs - vibration.startedAtMs < command_.platter[side].vibrationMs) {
         return;   // the game's own vibration goes first
     }
     const bool fading = command_.platter[side].vibrationStrength == 0.0f;
@@ -89,7 +79,7 @@ void PlatterCommander::startVibration(int side, Source source, uint16_t ms, uint
     if (++vibrationId_ == 0) vibrationId_ = 1;
     command_.platter[side].vibrationId = vibrationId_;
     command_.platter[side].vibrationMs = ms;
-    vibration_[side] = {source, nowMs, nowMs + ms};
+    vibration_[side] = {source, nowMs};
 }
 
 void PlatterCommander::adjustVibration(int side, float strength, float hz) {

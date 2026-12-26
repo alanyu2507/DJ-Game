@@ -51,8 +51,10 @@ If a slider or knob works backwards, flip it in `src/config.h`.
 | Knob, low third | D-pad left | Square |
 | Knob, high third | D-pad right | Circle |
 
-While a platter vibrates, its speed is averaged over whole vibration cycles, so that the shaking doesn't move
-the stick. If a stick still trembles, raise `VIBRATING_DEADBAND` in `src/config.h`.
+The turntable sticks rest at exactly the center until a hand pushes a platter. Motor ripple and vibration go
+back and forth and cancel out; a hand keeps pushing one way. Stopping a spinning platter counts after about
+50 ms, a gentle push after up to 0.3 s. A slider has to move about 1% before it counts. `python tools\dj_tool.py noise`
+measures how much your board moves by itself; the limits are in `src/config.h`.
 
 If the STM32 is silent for 100 ms, the sticks center and every button is released.
 
@@ -99,7 +101,8 @@ The game does this in `druse/play/board/`. `dj_tool.py spin` and `vibrate` do it
 | `dj_protocol` | The link: messages, framing, CRC. The STM32's own files, unchanged |
 | `stm32_link` | The UART |
 | `controls` | Board controls to sticks and buttons |
-| `push_filter` | Keeps a vibration out of the turntable sticks |
+| `hand_detector` | Tells a hand on a platter from the unevenness of its motor |
+| `slider_hold` | Keeps a slider still until somebody moves it |
 | `platter_commander` | What the platters should do, and the safety rules |
 | `dualsense_input`, `dualsense_output` | Controller reports to and from the PC |
 | `feature_reports`, `usb_descriptors` | How the board introduces itself to the PC |

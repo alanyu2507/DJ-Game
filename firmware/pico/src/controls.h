@@ -4,7 +4,8 @@
 #include <stdint.h>
 
 #include "dj_protocol.h"
-#include "push_filter.h"
+#include "hand_detector.h"
+#include "slider_hold.h"
 
 struct GamepadState {
     struct Stick {
@@ -20,24 +21,26 @@ struct GamepadState {
 };
 
 //             Left side         Right side
-// Platter     left stick X      right stick X     speed; clockwise = right
+// Platter     left stick X      right stick X     speed a hand adds; clockwise = right
 // Slider      left stick Y      right stick Y     position; bottom = down
 // Button      L3                R3
 // Knob low    D-pad left        Square            held; the middle region holds neither
 // Knob high   D-pad right       Circle
 class Controls {
 public:
-    // vibrationHz: what each platter is shaking at now, 0 = nothing.
-    GamepadState map(const dj::StatePayload &state, const float (&vibrationHz)[2]);
+    GamepadState map(const dj::StatePayload &state);
+
+    const HandDetector &hand(int side) const { return hand_[side]; }
 
 private:
     enum class Region : uint8_t { Low, Middle, High };
     static Region knobRegion(int value, Region previous);
 
-    void readPlatters(const dj::StatePayload &state);
+    void read(const dj::StatePayload &state);
 
     Region region_[2] = {Region::Middle, Region::Middle};
-    PushFilter push_[2];
+    HandDetector hand_[2];
+    SliderHold slider_[2];
     bool haveState_ = false;
     uint32_t stateMs_ = 0;   // the STM32's time of the last STATE that was read
 };

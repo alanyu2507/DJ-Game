@@ -7,11 +7,13 @@
                                              and, from 0 to 1, extra resistance on
                                              top of what the STM32 is tuned to.
                                              0 holds a platter still, like a spring
+  python dj_tool.py noise                    spin both platters for 15 s, hands off, and measure
+                                             what they and the sliders do by themselves
   python dj_tool.py vibrate SIDE [HZ] [MS]   ask for one vibration, SIDE is left or right
   python dj_tool.py bootsel                  restart the Pico as a USB drive, to flash it
   python dj_tool.py restart                  restart the Pico
 
-spin and vibrate tell the STM32 to turn the motors ON. They stop when you press Ctrl+C.
+spin, noise and vibrate tell the STM32 to turn the motors ON. They stop when you press Ctrl+C.
 """
 import struct
 import sys
@@ -25,14 +27,16 @@ MAGIC, VERSION = b"DJ", 1
 PLATTERS, BOOTSEL, RESTART = 1, 2, 3
 ENABLE_MOTORS, SPIN = 0x02, 0x01
 PLATTER = "<BffffHB"
-STATUS = "<2sBBIIIHHHHHHHBBffIIBBBBHH"
+STATUS = "<2sBBIIIHHHHHHHBBffIIBBBBHHhh"
 STATUS_FIELDS = ("magic version flags uptime_ms received lost corrupted uart_errors age_ms knob_l knob_r "
                  "slider_l slider_r button_l button_r speed_l speed_r errors_l errors_r axis_l axis_r "
-                 "flags_l flags_r centivolts slowest_loop_us").split()
+                 "flags_l flags_r centivolts slowest_loop_us hand_l hand_r").split()
 FLAG_NAMES = {0x01: "STM32 alive", 0x02: "STM32 hears us", 0x04: "game alive", 0x08: "MOTORS ENABLED",
               0x10: "restarted by watchdog"}
 PLATTER_FLAG_NAMES = {0x01: "online", 0x02: "encoder ok", 0x04: "motor on", 0x08: "NEEDS RESTART"}
 SEND_EVERY_S = 0.02
+HAND_START = 0.1   # src/config.h
+RECORD_33 = 33.333 / 60
 
 BUTTONS_8 = {0x10: "Square", 0x20: "Cross", 0x40: "Circle", 0x80: "Triangle"}
 BUTTONS_9 = {0x40: "L3", 0x80: "R3"}
@@ -118,6 +122,30 @@ def spin(board, args):
     keep_sending(board, request(PLATTERS, True, platter(left, resistance), platter(right, resistance)))
 
 
+def noise(board, _):
+    """What the board does while nobody touches it. Every reading should stay well inside its limit."""
+    data = request(PLATTERS, True, platter(RECORD_33), platter(RECORD_33))
+    readings = {name: [] for name in ("speed_l", "speed_r", "hand_l", "hand_r", "slider_l", "slider_r")}
+    print("Spinning both platters for 15 seconds. Don't touch anything.")
+    start = time.monotonic()
+    try:
+        while (elapsed := time.monotonic() - start) < 15:
+            board.set_feature(REPORT_ID, data)
+            s = parse_status(board.get_feature(REPORT_ID))
+            if elapsed > 4:   # up to speed by then
+                for name, values in readings.items():
+                    values.append(s[name])
+            time.sleep(0.01)
+    finally:
+        board.set_feature(REPORT_ID, request(PLATTERS))
+    for side, letter in (("left", "l"), ("right", "r")):
+        speeds, hands, sliders = (readings[f"{name}_{letter}"] for name in ("speed", "hand", "slider"))
+        print(f"{side:5}  motor {names(s[f'flags_{letter}'], PLATTER_FLAG_NAMES) or 'offline'}\n"
+              f"       speed {min(speeds):+.3f} to {max(speeds):+.3f} turns/s, asked for {RECORD_33:+.3f}\n"
+              f"       push  up to {max(map(abs, hands)) / 1000:.3f}, a hand counts from {HAND_START}\n"
+              f"       slider {min(sliders)} to {max(sliders)}, moves when it is 40 away")
+
+
 def vibrate(board, args):
     if args[0] not in ("left", "right"):
         sys.exit("SIDE is left or right.")
@@ -137,8 +165,8 @@ def restart(board, _):
     board.set_feature(REPORT_ID, request(RESTART))
 
 
-COMMANDS = {"watch": (watch, 0), "status": (status, 0), "spin": (spin, 2), "vibrate": (vibrate, 1),
-            "bootsel": (bootsel, 0), "restart": (restart, 0)}
+COMMANDS = {"watch": (watch, 0), "status": (status, 0), "spin": (spin, 2), "noise": (noise, 0),
+            "vibrate": (vibrate, 1), "bootsel": (bootsel, 0), "restart": (restart, 0)}
 
 
 def main():

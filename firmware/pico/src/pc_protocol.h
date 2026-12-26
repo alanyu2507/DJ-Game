@@ -57,8 +57,9 @@ struct Status {
     uint8_t platterFlags[2];
     uint16_t busCentivolts;
     uint16_t slowestLoopUs;
+    int16_t handEvidence[2];   // thousandths of a turn/s, see HandDetector
 };
-static_assert(sizeof(Status) == 56, "Status layout");
+static_assert(sizeof(Status) == 60, "Status layout");
 
 #pragma pack(pop)
 

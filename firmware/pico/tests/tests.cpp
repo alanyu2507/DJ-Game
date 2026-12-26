@@ -98,18 +98,26 @@ StatePayload restingBoard() {
     return state;
 }
 
-constexpr float STILL[2] = {0.0f, 0.0f};
+// Feeds a STATE every 2 ms for this long, each one after `change(seconds)`.
+template <typename Change>
+GamepadState run(Controls &controls, StatePayload &state, int ms, Change change) {
+    GamepadState pad;
+    for (int i = 0; i < ms / 2; ++i) {
+        state.uptimeMs += 2;
+        change(state.uptimeMs / 1000.0f);
+        pad = controls.map(state);
+    }
+    return pad;
+}
 
-// The next STATE, 2 ms later.
-GamepadState mapNext(Controls &controls, StatePayload &state, const float (&vibrationHz)[2] = STILL) {
-    state.uptimeMs += 2;
-    return controls.map(state, vibrationHz);
+GamepadState run(Controls &controls, StatePayload &state, int ms) {
+    return run(controls, state, ms, [](float) {});
 }
 
 void testControls() {
     Controls controls;
     StatePayload state = restingBoard();
-    GamepadState pad = mapNext(controls, state);
+    GamepadState pad = run(controls, state, 500);
     for (const GamepadState::Stick &stick : pad.stick) {
         CHECK(stick.x == 128);
         CHECK(stick.y >= 127 && stick.y <= 128);
@@ -122,44 +130,102 @@ void testControls() {
     state.button[1] = 1;
     state.platter[0].velocity = 1.0f;     // clockwise at 360 degrees/s
     state.platter[1].velocity = -5.0f;
-    pad = mapNext(controls, state);
+    pad = run(controls, state, 500);
     CHECK(pad.stick[0].y == 0 && pad.stick[1].y == 255);
     CHECK(pad.stick[0].x == 255 && pad.stick[1].x == 0);
     CHECK(!pad.stickPressed[0] && pad.stickPressed[1]);
 
-    // Spun by its motor, a platter reads as centered until the player pushes it.
-    state.platter[0].velocity = state.platter[0].targetVelocity = 0.556f;
-    CHECK(mapNext(controls, state).stick[0].x == 128);
-    state.platter[0].velocity = 0.0f;
-    CHECK(mapNext(controls, state).stick[0].x == 57);
     state.platter[0].velocity = NAN;
-    CHECK(mapNext(controls, state).stick[0].x == 128);
+    CHECK(run(controls, state, 2).stick[0].x == 128);
     state.platter[0].velocity = 1.0f;
     state.platter[0].flags = PLATTER_ONLINE;   // stale encoder
-    CHECK(mapNext(controls, state).stick[0].x == 128);
+    CHECK(run(controls, state, 1000).stick[0].x == 128);
 }
 
-// A vibration must not move the stick, a player who pushes during one must, and the first
-// STATE after it counts in full again.
-void testVibratingPlatter() {
-    for (float hz : {20.0f, 45.0f, 50.0f, 60.0f, 80.0f, 90.0f, 120.0f, 200.0f}) {
-        for (float push : {0.0f, -0.556f}) {
-            Controls controls;
-            StatePayload state = restingBoard();
-            const float shaking[2] = {hz, 0.0f};
-            for (int i = 0; i < 500; ++i) {
-                const float wave = 0.3f * sinf(2.0f * static_cast<float>(M_PI) * hz * i / 500.0f);
-                state.platter[0].targetVelocity = 0.556f;
-                state.platter[0].velocity = 0.556f + push + wave;
-                const int x = mapNext(controls, state, shaking).stick[0].x;
-                if (i < 50) continue;   // the first cycles
-                if (push == 0.0f) CHECK(x == 128);
-                else CHECK(abs(x - 57) <= 7);
-            }
-            state.platter[0].velocity = 1.056f;
-            CHECK(mapNext(controls, state).stick[0].x == 128 + 64);
-        }
+constexpr float SPIN = 0.556f;
+
+// A motor that runs far from evenly: cogging, an off-center platter, a wrong speed, noise.
+struct RoughMotor {
+    std::mt19937 random{3};
+    std::normal_distribution<float> noise{0.0f, 0.05f};
+    float wave(float hz, float size, float seconds) { return size * sinf(2.0f * static_cast<float>(M_PI) * hz * seconds); }
+    float ripple(float seconds) {
+        return wave(SPIN * 11, 0.2f, seconds) + wave(SPIN, 0.05f, seconds) - 0.02f + noise(random);
     }
+};
+
+void testHands() {
+    Controls controls;
+    StatePayload state = restingBoard();
+    RoughMotor motor;
+    float hand = 0.0f;
+    float hit = 0.0f;
+    auto turning = [&](float seconds) {
+        PlatterState &platter = state.platter[0];
+        platter.targetVelocity = SPIN;
+        platter.velocity = SPIN + hand + motor.ripple(seconds) + motor.wave(50.0f, hit, seconds);
+    };
+    run(controls, state, 1000);
+
+    // Starting: the target climbs for half a second and the platter lags behind it.
+    int moved = 0;
+    for (int i = 0; i < 250; ++i) {
+        state.platter[0].targetVelocity = SPIN * i / 250;
+        state.platter[0].velocity = SPIN * (i > 60 ? i - 60 : 0) / 250;
+        moved += run(controls, state, 2).stick[0].x != 128;
+    }
+    // Left alone for a minute, with a vibration in the second half.
+    for (int i = 0; i < 30000; ++i) {
+        hit = i > 15000 ? 0.3f : 0.0f;
+        moved += run(controls, state, 2, turning).stick[0].x != 128;
+    }
+    CHECK(moved == 0);
+    hit = 0.0f;
+
+    // {push, how soon it has to count in ms}, then where the stick settles
+    const struct { float push; int soon; } PUSHES[] = {{-SPIN, 90}, {0.5f, 100}, {-0.25f, 250}, {0.2f, 350}};
+    for (const auto &[push, soon] : PUSHES) {
+        hand = push;
+        CHECK(run(controls, state, soon, turning).stick[0].x != 128);
+        run(controls, state, 300, turning);
+        float sum = 0.0f;
+        for (int i = 0; i < 500; ++i) sum += run(controls, state, 2, turning).stick[0].x - 128.0f;
+        CHECK(fabsf(sum / 500 / 128 - push) < 0.05f);
+        hand = 0.0f;
+        run(controls, state, 700, turning);
+        moved = 0;
+        for (int i = 0; i < 1000; ++i) moved += run(controls, state, 2, turning).stick[0].x != 128;
+        CHECK(moved == 0);
+    }
+
+    // The motor is switched off and the platter coasts to a stop.
+    for (int i = 0; i < 1000; ++i) {
+        state.platter[0].targetVelocity = 0.0f;
+        state.platter[0].velocity = SPIN * (1000 - i) / 1000;
+        CHECK(run(controls, state, 2).stick[0].x == 128);
+    }
+}
+
+void testSliderHolds() {
+    std::mt19937 random(4);
+    Controls controls;
+    StatePayload state = restingBoard();
+    auto noisy = [&](int position) {
+        return [&state, &random, position](float) {
+            const int value = position + static_cast<int>(random() % 121) - 60;
+            state.slider[0] = static_cast<uint16_t>(value < 0 ? 0 : value > 4095 ? 4095 : value);
+        };
+    };
+    int last = 128;
+    for (int position : {2048, 1000, 1200, 3500, 3300}) {
+        const int y = run(controls, state, 600, noisy(position)).stick[0].y;
+        for (int i = 0; i < 5000; ++i) CHECK(run(controls, state, 2, noisy(position)).stick[0].y == y);
+        CHECK(abs(y - (255 - position * 255 / 4095)) <= 6);
+        CHECK(position == 2048 || y != last);
+        last = y;
+    }
+    CHECK(run(controls, state, 300, noisy(4095)).stick[0].y == 0);
+    CHECK(run(controls, state, 300, noisy(0)).stick[0].y == 255);
 }
 
 void testKnobRegions() {
@@ -167,7 +233,7 @@ void testKnobRegions() {
     StatePayload state = restingBoard();
     auto at = [&](int value) {
         state.knob[0] = state.knob[1] = value;
-        const GamepadState pad = mapNext(controls, state);
+        const GamepadState pad = run(controls, state, 2);
         CHECK(pad.dpadLeft == pad.square && pad.dpadRight == pad.circle);
         return pad.dpadRight - pad.dpadLeft;
     };
@@ -268,7 +334,6 @@ void testCommanderVibration() {
     commander.onGameCommand(wanted, 20);                      // same ID: not a new vibration
     CHECK(commander.build(20).platter[1].vibrationId == first.vibrationId);
 
-    CHECK(commander.vibrationHz(1, 20) == 60.0f && commander.vibrationHz(0, 20) == 0.0f);
 
     wanted.platter[1].vibrationStrength = 0.2f;               // it may change while it plays
     wanted.platter[1].vibrationHz = 5.0f;
@@ -276,8 +341,6 @@ void testCommanderVibration() {
     CHECK(commander.build(30).platter[1].vibrationId == first.vibrationId);
     CHECK(commander.build(30).platter[1].vibrationStrength == 0.2f);
     CHECK(commander.build(30).platter[1].vibrationHz == config::MIN_VIBRATION_HZ);
-    commander.onGameCommand(wanted, 90 + config::VIBRATION_FADE_MS);
-    CHECK(commander.vibrationHz(1, 90 + config::VIBRATION_FADE_MS) == 0.0f);
 }
 
 void testCommanderRumble() {
@@ -354,7 +417,8 @@ int main() {
     testDocumentedPackets();
     testDamagedStream();
     testControls();
-    testVibratingPlatter();
+    testHands();
+    testSliderHolds();
     testKnobRegions();
     testInputReport();
     testCommanderSafety();
