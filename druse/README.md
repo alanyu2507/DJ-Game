@@ -36,9 +36,13 @@ them, also during a level, and the values are remembered:
 
 | Key | What it does |
 | --- | --- |
-| M | Motors on or off |
+| M | Motors on or off, or restart them after they stopped by themselves |
 | - and = | Resistance on top of what is tuned into the STM32, which is where it starts |
-| [ and ] | Speed |
+| [ and ] | Speed, up to 60 rpm |
+
+A motor that stopped by itself stays off until the player restarts it, as the STM32 demands: after a fault,
+a freeze of the game or a pulled cable. The game says which one stopped. M, or pausing and resuming, restarts
+it; that switches both off for a moment, because they share one switch. Tab shows what each one is doing.
 
 A DualSense has no command for this, so the game sends the board feature report 0xE0
 (`play/board/board_message.gd`, and `firmware/pico/README.md` for the other end). It goes through a small

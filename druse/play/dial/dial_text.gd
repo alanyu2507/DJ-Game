@@ -50,6 +50,8 @@ var night := 0.0
 var has_pad := false
 ## The gamepad is the DJ board, see PlayerControls.
 var board := false
+## Turntables that wait for the player to restart them: [left, right]
+var stopped: Array[bool] = [false, false]
 ## Shown above the menu after a play-through: [headline, detail]
 var result: Array[String] = []
 ## Clickable words of the menu: name -> Rect2
@@ -82,6 +84,7 @@ func _draw() -> void:
 	else:
 		_draw_stems()
 		_draw_cue()
+		_draw_stopped()
 	if paused:
 		_draw_pause()
 	if paused or (in_menu and show_help):
@@ -153,6 +156,16 @@ func _draw_cue() -> void:
 		words += "  %d" % wait
 	_cushion(_at(0, -1.085), SERIF.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(0.062 * _unit)).x, shown)
 	_label(SERIF, words, _at(0, -1.105), 0.062, shown)
+
+
+## Over the glass, where the cue never is. Pausing and resuming also restarts them.
+func _draw_stopped() -> void:
+	if not stopped.has(true):
+		return
+	var which := "Both turntables" if stopped[0] and stopped[1] else ("Left turntable" if stopped[0] else "Right turntable")
+	var words := "%s stopped.  Press M to restart" % which
+	_cushion(_at(0, 1.10), SERIF.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(0.062 * _unit)).x, 1.0)
+	_label(SERIF, words, _at(0, 1.08), 0.062)
 
 
 func _wrap(words: String, letter: float, width: float) -> Array[String]:

@@ -30,6 +30,7 @@ STATUS_FIELDS = ("magic version flags uptime_ms received lost corrupted uart_err
                  "flags_l flags_r centivolts slowest_loop_us").split()
 FLAG_NAMES = {0x01: "STM32 alive", 0x02: "STM32 hears us", 0x04: "game alive", 0x08: "MOTORS ENABLED",
               0x10: "restarted by watchdog"}
+PLATTER_FLAG_NAMES = {0x01: "online", 0x02: "encoder ok", 0x04: "motor on", 0x08: "NEEDS RESTART"}
 SEND_EVERY_S = 0.02
 
 BUTTONS_8 = {0x10: "Square", 0x20: "Cross", 0x40: "Circle", 0x80: "Triangle"}
@@ -92,14 +93,20 @@ def watch(board, _):
               + ", ".join(filter(None, held)), flush=True)
 
 
+def names(flags, known):
+    return ", ".join(name for bit, name in known.items() if flags & bit)
+
+
 def status(board, _):
     while True:
         s = parse_status(board.get_feature(REPORT_ID))
-        flags = ", ".join(name for bit, name in FLAG_NAMES.items() if s["flags"] & bit) or "no STM32"
+        flags = names(s["flags"], FLAG_NAMES) or "no STM32"
         print(f"{flags} | received {s['received']} lost {s['lost']} corrupted {s['corrupted']} "
               f"UART errors {s['uart_errors']} | knobs {s['knob_l']} {s['knob_r']} "
               f"sliders {s['slider_l']} {s['slider_r']} buttons {s['button_l']} {s['button_r']} | "
               f"speeds {s['speed_l']:+.2f} {s['speed_r']:+.2f} errors {s['errors_l']:x} {s['errors_r']:x} | "
+              f"left: {names(s['flags_l'], PLATTER_FLAG_NAMES) or 'offline'} | "
+              f"right: {names(s['flags_r'], PLATTER_FLAG_NAMES) or 'offline'} | "
               f"{s['centivolts'] / 100:.1f} V", flush=True)
         time.sleep(0.5)
 

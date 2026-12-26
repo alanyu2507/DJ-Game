@@ -17,6 +17,8 @@ enum LinkMessageType {
 // PlatterState.flags
 #define PLATTER_ONLINE 0x01
 #define PLATTER_ENCODER_FRESH 0x02
+#define PLATTER_MOTOR_ON 0x04
+#define PLATTER_NEEDS_RESTART 0x08  // stays off until enable motors is 0 for 50 ms, then 1
 
 // CommandPayload.flags
 #define COMMAND_PC_ALIVE 0x01
@@ -35,7 +37,7 @@ typedef struct {
     float torqueNm;        // commanded
     uint32_t errors;       // ODrive active errors, 0 = none
     uint8_t axisState;     // 1 = idle, 8 = motor on
-    uint8_t flags;         // PLATTER_ONLINE, PLATTER_ENCODER_FRESH
+    uint8_t flags;         // PLATTER_ONLINE and the ones after it
 } PlatterState;
 
 typedef struct {
@@ -65,7 +67,7 @@ typedef struct {
 typedef struct {
     uint8_t flags;            // PLATTER_SPIN
     float targetVelocity;     // turns per second (33 1/3 rpm = 0.556)
-    float resistance;         // 0.0 = the STM32's tuned default, up to 1.0 adds to it
+    float resistance;         // 0.0 = normal feel, 1.0 = heaviest
     float vibrationStrength;  // 0.0-1.0 of the STM32's limit
     float vibrationHz;
     uint16_t vibrationMs;     // duration

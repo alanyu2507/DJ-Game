@@ -2,7 +2,7 @@ extends Node3D
 ## Druse: connects a level's chart and world with the controls, rules, sound and dial.
 ## Levels are the files in play/levels/ (see README.md, "Making a level").
 ##
-## With the DJ board, M switches its motors, - and = set their resistance, [ and ] their speed.
+## With the DJ board, M switches or restarts its motors, - and = set their resistance, [ and ] their speed.
 ## Tab shows the frame-rate readout. 1 to 4 fix how large the scene is drawn, 0 is automatic.
 ## For stills:  godot --path druse -- --shot=out.png --beat=40 [--size=1920x1080] [--menu] [--pace=1] [--level=NAME]
 ##   (add --off=0.15 to see what missed turns look like)
@@ -204,6 +204,7 @@ func _process(delta: float) -> void:
 	elif not _session:
 		_live.idle(delta)
 	_turntables.update()
+	_text.stopped = _turntables.stopped()
 	_draw_scene(delta)
 	if _readout.visible:
 		_update_readout()
@@ -343,7 +344,7 @@ func _picture_keys(key: Key) -> void:
 ## Works during a level, so the change can be felt. Shows the values on screen.
 func _turntable_keys(key: Key) -> void:
 	match key:
-		KEY_M: _turntables.motors = not _turntables.motors
+		KEY_M: _turntables.toggle()
 		KEY_MINUS: _turntables.change_resistance(-1)
 		KEY_EQUAL: _turntables.change_resistance(1)
 		KEY_BRACKETLEFT: _turntables.change_speed(-1)

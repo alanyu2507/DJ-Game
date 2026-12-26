@@ -70,6 +70,10 @@ The report is 64 bytes, padded with zeros.
 
 - Send it at least every 50 ms, for example every frame. After 80 ms of silence the platters go idle.
 - Set "enable motors" in the payload's flags. Nothing else can: rumble never enables a motor.
+- After a fault, a lost link or silence from the game, a motor stays off and "needs restart" is set. Send
+  "enable motors" = 0 for at least 50 ms, then 1, and only when the player asks. Starting takes half a second.
+- Reading `0xE0` gives `Status`, also in `src/pc_protocol.h`: the link, and for each platter whether its
+  motor is on or needs a restart.
 - To vibrate, change `vibrationId`. The board renumbers the IDs before they reach the STM32.
 - Ordinary rumble vibrates both platters, but only while the game is sending these requests.
 

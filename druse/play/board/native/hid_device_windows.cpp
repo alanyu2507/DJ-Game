@@ -27,14 +27,19 @@ public:
         return HidD_SetFeature(handle_, copy.data(), static_cast<ULONG>(copy.size()));
     }
 
+    std::optional<HidReport> get_feature(uint8_t report_id) override {
+        HidReport report{report_id};
+        if (!HidD_GetFeature(handle_, report.data(), static_cast<ULONG>(report.size()))) return std::nullopt;
+        return report;
+    }
+
     bool is_board() {
         HIDD_ATTRIBUTES attributes{};
         attributes.Size = sizeof attributes;
         if (!HidD_GetAttributes(handle_, &attributes)) return false;
         if (attributes.VendorID != VENDOR || attributes.ProductID != PRODUCT) return false;
-        HidReport status{PRIVATE_REPORT};
-        return HidD_GetFeature(handle_, status.data(), static_cast<ULONG>(status.size()))
-            && status[1] == 'D' && status[2] == 'J';
+        const auto status = get_feature(PRIVATE_REPORT);
+        return status && (*status)[1] == 'D' && (*status)[2] == 'J';
     }
 
 private:

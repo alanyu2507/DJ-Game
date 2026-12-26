@@ -209,7 +209,9 @@ func _test_controls() -> void:
 
 class FakeLine extends RefCounted:
 	var linked := true
+	var answer := PackedByteArray()
 	var sent: Array[PackedByteArray] = []
+	func status() -> PackedByteArray: return answer
 	func send(bytes: PackedByteArray) -> void: sent.append(bytes)
 	func is_linked() -> bool: return linked
 
@@ -235,7 +237,11 @@ func _test_turntables() -> void:
 	tables.update()
 	_check(line.sent.is_empty(), "nothing is sent before a level starts")
 	tables.spin()
-	tables.update()
+	_run_turntables(tables, Turntables.OFF_MS / 2)
+	_check(not line.sent.is_empty() and line.sent.all(func(bytes: PackedByteArray) -> bool: return bytes[5] == 0), "the STM32 hears off before on")
+	_run_turntables(tables, Turntables.OFF_MS)
+	line.sent.clear()
+	_run_turntables(tables, Turntables.SEND_EVERY_MS)
 	_check(line.sent.size() == 1 and line.sent[0].size() == 64, "a spinning board gets messages")
 	_check(line.sent[0].hex_encode().begins_with("e0444a010102010000003f0000803e" + "0000000000000000"), "header, motors on, left platter")
 	_check(line.sent[0].decode_float(27) == 0.5 and line.sent[0][26] == 1, "right platter")
@@ -261,6 +267,71 @@ func _test_turntables() -> void:
 	line.linked = false
 	tables.spin()
 	_check(not tables.shake(0, Turntables.STRIKE), "an unplugged board leaves it to the gamepad")
+	tables.stop()
+	line.linked = true
+	_test_restart(tables, line)
+
+
+## Motors that stopped by themselves wait for the player.
+func _test_restart(tables: Turntables, line: FakeLine) -> void:
+	const NEITHER: Array[bool] = [false, false]
+	line.answer = _board_answer(BoardStatus.NEEDS_RESTART, BoardStatus.NEEDS_RESTART)
+	tables.spin()
+	_run_turntables(tables, Turntables.OFF_MS + 50)
+	_check(tables.stopped() == NEITHER, "motors get a moment to start")
+	line.answer = _board_answer(BoardStatus.MOTOR_ON, BoardStatus.MOTOR_ON)
+	_run_turntables(tables, Turntables.ANSWER_MS)
+	_check(tables.stopped() == NEITHER, "running motors need nothing")
+	line.answer = _board_answer(BoardStatus.NEEDS_RESTART, BoardStatus.MOTOR_ON)
+	_check(tables.stopped() == ([true, false] as Array[bool]), "a fault on the left is noticed")
+	line.sent.clear()
+	_run_turntables(tables, 200)
+	tables.change_resistance(1)
+	tables.spin()
+	_run_turntables(tables, 50)
+	_check(line.sent.all(func(bytes: PackedByteArray) -> bool: return bytes[5] == BoardMessage.ENABLE_MOTORS), "it is never restarted by itself")
+	line.sent.clear()
+	tables.toggle()
+	_run_turntables(tables, 60)
+	_check(tables.motors and line.sent.size() > 1 and line.sent.all(func(bytes: PackedByteArray) -> bool: return bytes[5] == 0), "M says off for at least 50 ms")
+	line.answer = _board_answer(BoardStatus.MOTOR_ON, BoardStatus.MOTOR_ON)
+	_run_turntables(tables, Turntables.OFF_MS)
+	_check(line.sent[-1][5] == BoardMessage.ENABLE_MOTORS and tables.stopped() == NEITHER, "then on again")
+	OS.delay_msec(Turntables.SILENCE_MS)
+	line.sent.clear()
+	_run_turntables(tables, 200)
+	_check(line.sent.size() == 1 and line.sent[0][5] == 0 and tables.stopped() == ([true, true] as Array[bool]), "after a freeze both wait for the player")
+	tables.stop()
+	tables.spin()
+	_run_turntables(tables, Turntables.OFF_MS + 50)
+	_check(line.sent[-1][5] == BoardMessage.ENABLE_MOTORS, "pausing and resuming restarts them too")
+	line.linked = false
+	_run_turntables(tables, 20)
+	line.linked = true
+	_check(tables.stopped() == ([true, true] as Array[bool]), "so does a board that was unplugged")
+	tables.stop()
+	_check(tables.stopped() == NEITHER, "nothing to say while nobody plays")
+	_check(not BoardStatus.new(PackedByteArray()).is_known(), "no answer is no news")
+
+
+func _run_turntables(tables: Turntables, milliseconds: int) -> void:
+	var end := Time.get_ticks_msec() + milliseconds
+	while Time.get_ticks_msec() <= end:
+		tables.update()
+		OS.delay_msec(4)
+
+
+func _board_answer(left: int, right: int) -> PackedByteArray:
+	var bytes := PackedByteArray()
+	bytes.resize(64)
+	bytes[0] = BoardMessage.REPORT
+	bytes[1] = 0x44
+	bytes[2] = 0x4A
+	bytes[3] = BoardStatus.VERSION
+	bytes[4] = BoardStatus.STM32_ALIVE
+	bytes[BoardStatus.PLATTER_FLAGS_AT] = BoardStatus.ONLINE | left
+	bytes[BoardStatus.PLATTER_FLAGS_AT + 1] = BoardStatus.ONLINE | right
+	return bytes
 
 
 ## A thumbstick springs back, so what it set must stay.

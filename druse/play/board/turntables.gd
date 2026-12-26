@@ -6,7 +6,8 @@ extends RefCounted
 ## Turns per second, clockwise. A record at 33 1/3 rpm turns this fast.
 const SPEED := 33.333 / 60.0
 const SPEED_STEP := 0.05
-const MAX_SPEED := 1.5
+## The STM32 goes no faster.
+const MAX_SPEED := 1.0
 ## Added to the feel that is tuned into the STM32, 0 to 1. At 0 the platters feel as tuned.
 const RESISTANCE := 0.0
 const RESISTANCE_STEP := 0.05
@@ -18,8 +19,20 @@ const ARRIVE := [0.4, 50.0, 90]
 ## The Pico stops the motors after 80 ms without a message, so a game that hangs can't leave
 ## them running. Never repeat messages from anywhere but update().
 const SEND_EVERY_MS := 15
+const SILENCE_MS := 80
+## The STM32 only starts a motor after it was told "off" for 50 ms.
+const OFF_MS := 100
+## How long the STM32's answer may take to arrive after the motors were asked for.
+const ANSWER_MS := 300
 
 const SECTION := "turntables"
+
+enum State {
+	STILL,
+	STARTING, ## saying "off" for a moment first
+	RUNNING,
+	LAPSED, ## the game froze or the board was unplugged; only the player may start them again
+}
 
 ## Off keeps the motors still, for playing with free platters.
 var motors := true
@@ -27,7 +40,9 @@ var speed := SPEED
 var resistance := RESISTANCE
 
 var _line: Object
-var _spinning := false
+var _state := State.STILL
+var _state_since := 0
+var _updated_at := 0
 var _sent_at := -SEND_EVERY_MS
 var _vibration := randi_range(1, 255)
 var _platters: Array[BoardMessage.Platter] = [BoardMessage.Platter.new(), BoardMessage.Platter.new()]
@@ -50,23 +65,46 @@ func is_linked() -> bool:
 	return _line != null and _line.is_linked()
 
 
-## The STM32 brings them up to speed gently.
+## The STM32 brings them up to speed gently. From still this also restarts motors that a fault
+## stopped, so call it only for something the player did.
 func spin() -> void:
-	_spinning = motors and _line != null
+	if motors and _line and _state == State.STILL:
+		_enter(State.STARTING)
+		_updated_at = _state_since
 
 
 func stop() -> void:
-	if not _spinning:
+	if _state in [State.STARTING, State.RUNNING]:
+		for platter in _platters:
+			platter.strength = 0.0
+		_line.send(BoardMessage.pack(false, _platters))
+	_enter(State.STILL)
+
+
+## The player's switch. Motors that have stopped by themselves are started again instead.
+func toggle() -> void:
+	if stopped().has(true):
+		stop()
+		spin()
 		return
-	_spinning = false
-	for platter in _platters:
-		platter.strength = 0.0
-	_line.send(BoardMessage.pack(false, _platters))
+	motors = not motors
+	if not motors:
+		stop()
+
+
+## Which platters should be driven but wait for the player to restart them: [left, right]
+func stopped() -> Array[bool]:
+	if _state == State.LAPSED:
+		return [true, true]
+	if _state != State.RUNNING or Time.get_ticks_msec() - _state_since < ANSWER_MS:
+		return [false, false]
+	var status := _status()
+	return [status.needs_restart(0), status.needs_restart(1)]
 
 
 ## Shakes one platter. False if it can't, so the caller can use a gamepad's rumble.
 func shake(deck: int, feel: Array) -> bool:
-	if not _spinning or not is_linked():
+	if _state != State.RUNNING or not is_linked():
 		return false
 	_vibration = _vibration % 255 + 1
 	var platter := _platters[deck]
@@ -79,14 +117,26 @@ func shake(deck: int, feel: Array) -> bool:
 
 ## Call every frame.
 func update() -> void:
+	if _state not in [State.STARTING, State.RUNNING]:
+		return
 	var now := Time.get_ticks_msec()
-	if not _spinning or now - _sent_at < SEND_EVERY_MS:
+	var interrupted := now - _updated_at >= SILENCE_MS or not is_linked()
+	_updated_at = now
+	if interrupted and _state == State.RUNNING:
+		_line.send(BoardMessage.pack(false, _platters))
+		_enter(State.LAPSED)
+		return
+	if interrupted:
+		_state_since = now # a level's first frames can be slow
+	elif _state == State.STARTING and now - _state_since >= OFF_MS:
+		_enter(State.RUNNING)
+	if now - _sent_at < SEND_EVERY_MS:
 		return
 	_sent_at = now
 	for platter in _platters:
 		platter.speed = speed
 		platter.resistance = resistance
-	_line.send(BoardMessage.pack(true, _platters))
+	_line.send(BoardMessage.pack(_state == State.RUNNING, _platters))
 
 
 func change_speed(steps: int) -> void:
@@ -110,6 +160,18 @@ func write_settings(settings: ConfigFile) -> void:
 
 
 func describe() -> String:
-	return "board %s   turntables %s   %.1f rpm   resistance %s" % [
+	var words := "board %s   turntables %s   %.1f rpm   resistance %s" % [
 		"connected" if is_linked() else "not found", "on" if motors else "off", speed * 60.0,
 		"as tuned" if is_zero_approx(resistance) else "tuned + %d%%" % roundi(resistance * 100.0)]
+	if _state == State.RUNNING and is_linked():
+		words += "\n" + _status().describe()
+	return words
+
+
+func _status() -> BoardStatus:
+	return BoardStatus.new(_line.status())
+
+
+func _enter(state: State) -> void:
+	_state = state
+	_state_since = Time.get_ticks_msec()
