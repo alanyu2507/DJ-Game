@@ -51,7 +51,15 @@ If a slider or knob works backwards, flip it in `src/config.h`.
 | Knob, low third | D-pad left | Square |
 | Knob, high third | D-pad right | Circle |
 
+While a platter vibrates, its speed is averaged over whole vibration cycles, so that the shaking doesn't move
+the stick. If a stick still trembles, raise `VIBRATING_DEADBAND` in `src/config.h`.
+
 If the STM32 is silent for 100 ms, the sticks center and every button is released.
+
+## The link to the STM32
+
+`PROTOCOL.md` and `src/dj_protocol.*` are copies of the STM32's files. When they change there, copy them
+here again and build.
 
 ## How the game drives the platters
 
@@ -74,7 +82,8 @@ The report is 64 bytes, padded with zeros.
   "enable motors" = 0 for at least 50 ms, then 1, and only when the player asks. Starting takes half a second.
 - Reading `0xE0` gives `Status`, also in `src/pc_protocol.h`: the link, and for each platter whether its
   motor is on or needs a restart.
-- To vibrate, change `vibrationId`. The board renumbers the IDs before they reach the STM32.
+- To vibrate, change `vibrationId`. Strength and frequency (10-200 Hz) may change while it plays.
+  The board renumbers the IDs before they reach the STM32.
 - Ordinary rumble vibrates both platters, but only while the game is sending these requests.
 
 The game does this in `druse/play/board/`. `dj_tool.py spin` and `vibrate` do it without the game, for testing.
@@ -85,9 +94,10 @@ The game does this in `druse/play/board/`. `dj_tool.py spin` and `vibrate` do it
 |---|---|
 | `main.cpp` | The loop that connects everything |
 | `config.h` | Pins, timing, tuning |
-| `link_protocol.h`, `packet` | Link messages; framing, CRC and COBS |
+| `dj_protocol` | The link: messages, framing, CRC. The STM32's own files, unchanged |
 | `stm32_link` | The UART |
 | `controls` | Board controls to sticks and buttons |
+| `push_filter` | Keeps a vibration out of the turntable sticks |
 | `platter_commander` | What the platters should do, and the safety rules |
 | `dualsense_input`, `dualsense_output` | Controller reports to and from the PC |
 | `feature_reports`, `usb_descriptors` | How the board introduces itself to the PC |

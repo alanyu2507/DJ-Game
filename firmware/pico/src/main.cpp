@@ -41,7 +41,7 @@ uint16_t saturate16(uint32_t value) { return value > 0xFFFF ? 0xFFFF : static_ca
 
 pc_protocol::Status buildStatus(bool watchdogRestart, bool motorsEnabled, uint32_t slowestLoopUs) {
     using namespace pc_protocol;
-    const StatePayload &state = stm32_link::state();
+    const dj::StatePayload &state = stm32_link::state();
     const stm32_link::Stats &stats = stm32_link::stats();
     const bool linkAlive = stm32_link::alive();
 
@@ -50,7 +50,7 @@ pc_protocol::Status buildStatus(bool watchdogRestart, bool motorsEnabled, uint32
     status.magic[1] = MAGIC[1];
     status.version = VERSION;
     if (linkAlive) status.flags |= STM32_ALIVE;
-    if (linkAlive && (state.flags & STATE_RECEIVING_COMMANDS)) status.flags |= STM32_HEARS_US;
+    if (linkAlive && (state.flags & dj::STATE_COMMANDS_ARRIVING)) status.flags |= STM32_HEARS_US;
     if (commander.gameAlive(nowMs())) status.flags |= GAME_ALIVE;
     if (motorsEnabled) status.flags |= MOTORS_ENABLED;
     if (watchdogRestart) status.flags |= WATCHDOG_RESTART;
@@ -61,7 +61,7 @@ pc_protocol::Status buildStatus(bool watchdogRestart, bool motorsEnabled, uint32
     status.uartErrors = saturate16(stats.uartErrors);
     status.stateAgeMs = saturate16(stm32_link::stateAgeMs());
     for (int side = 0; side < 2; ++side) {
-        const PlatterState &platter = state.platter[side];
+        const dj::PlatterState &platter = state.platter[side];
         status.knob[side] = state.knob[side];
         status.slider[side] = state.slider[side];
         status.button[side] = state.button[side];
@@ -74,6 +74,11 @@ pc_protocol::Status buildStatus(bool watchdogRestart, bool motorsEnabled, uint32
     status.busCentivolts = volts > 0.0f && volts < 655.0f ? static_cast<uint16_t>(volts * 100.0f) : 0;
     status.slowestLoopUs = saturate16(slowestLoopUs);
     return status;
+}
+
+GamepadState readControls() {
+    const uint32_t now = nowMs();
+    return controls.map(stm32_link::state(), {commander.vibrationHz(0, now), commander.vibrationHz(1, now)});
 }
 
 void restartIfAsked() {
@@ -105,11 +110,11 @@ int main() {
         usb_device::poll();
 
         const bool linkAlive = stm32_link::alive();
-        usb_device::sendInput(linkAlive ? controls.map(stm32_link::state()) : GamepadState{});
+        usb_device::sendInput(linkAlive ? readControls() : GamepadState{});
 
         if (commandTimer.due(nowMs())) {
-            const CommandPayload command = commander.build(nowMs());
-            motorsEnabled = command.flags & COMMAND_ENABLE_MOTORS;
+            const dj::CommandPayload command = commander.build(nowMs());
+            motorsEnabled = command.flags & dj::COMMAND_ENABLE_MOTORS;
             stm32_link::send(command);
             usb_device::setStatus(buildStatus(watchdogRestart, motorsEnabled, slowestLoopUs));
         }

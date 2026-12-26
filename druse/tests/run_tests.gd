@@ -232,6 +232,9 @@ func _test_turntables() -> void:
 	var line := FakeLine.new()
 	tables.connect_board(line)
 	tables.speed = 0.5
+	tables.change_speed(-100)
+	_check(tables.speed == Turntables.MIN_SPEED, "platters never stop and turn into springs")
+	tables.speed = 0.5
 	_check(tables.resistance == 0.0, "platters start with the feel tuned into the STM32")
 	tables.resistance = 0.25
 	tables.update()

@@ -6,13 +6,15 @@ extends RefCounted
 ## Turns per second, clockwise. A record at 33 1/3 rpm turns this fast.
 const SPEED := 33.333 / 60.0
 const SPEED_STEP := 0.05
+## Never still: the STM32 then holds a platter like a spring, which would undo every turn.
+const MIN_SPEED := 0.05
 ## The STM32 goes no faster.
 const MAX_SPEED := 1.0
 ## Added to the feel that is tuned into the STM32, 0 to 1. At 0 the platters feel as tuned.
 const RESISTANCE := 0.0
 const RESISTANCE_STEP := 0.05
 
-## [strength 0 to 1, hertz, milliseconds]
+## [strength 0 to 1, hertz from 10 to 200, milliseconds]
 const STRIKE := [0.7, 80.0, 70]
 const ARRIVE := [0.4, 50.0, 90]
 
@@ -140,7 +142,7 @@ func update() -> void:
 
 
 func change_speed(steps: int) -> void:
-	speed = clampf(speed + steps * SPEED_STEP, 0.0, MAX_SPEED)
+	speed = clampf(speed + steps * SPEED_STEP, MIN_SPEED, MAX_SPEED)
 
 
 func change_resistance(steps: int) -> void:
@@ -149,7 +151,7 @@ func change_resistance(steps: int) -> void:
 
 func use_settings(settings: ConfigFile) -> void:
 	motors = settings.get_value(SECTION, "motors", true)
-	speed = clampf(settings.get_value(SECTION, "speed", SPEED), 0.0, MAX_SPEED)
+	speed = clampf(settings.get_value(SECTION, "speed", SPEED), MIN_SPEED, MAX_SPEED)
 	resistance = clampf(settings.get_value(SECTION, "extra_resistance", RESISTANCE), 0.0, 1.0)
 
 

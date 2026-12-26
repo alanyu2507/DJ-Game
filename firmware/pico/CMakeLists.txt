@@ -24,11 +24,12 @@ pico_sdk_init()
 add_executable(dj_pico
     src/main.cpp
     src/controls.cpp
+    src/dj_protocol.cpp
     src/dualsense_input.cpp
     src/dualsense_output.cpp
     src/feature_reports.cpp
-    src/packet.cpp
     src/platter_commander.cpp
+    src/push_filter.cpp
     src/status_led.cpp
     src/stm32_link.cpp
     src/usb_descriptors.cpp

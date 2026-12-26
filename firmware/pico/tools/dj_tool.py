@@ -5,7 +5,8 @@
   python dj_tool.py status                   show the link to the STM32, twice a second
   python dj_tool.py spin LEFT RIGHT [RES]    ask for platter speeds in turns/s (33 rpm = 0.556)
                                              and, from 0 to 1, extra resistance on
-                                             top of what the STM32 is tuned to
+                                             top of what the STM32 is tuned to.
+                                             0 holds a platter still, like a spring
   python dj_tool.py vibrate SIDE [HZ] [MS]   ask for one vibration, SIDE is left or right
   python dj_tool.py bootsel                  restart the Pico as a USB drive, to flash it
   python dj_tool.py restart                  restart the Pico

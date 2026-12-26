@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-#include "link_protocol.h"
+#include "dj_protocol.h"
 
 namespace stm32_link {
 
@@ -16,12 +16,12 @@ struct Stats {
 void init();
 void poll();   // call often: handles received bytes and feeds the transmitter
 
-void send(const CommandPayload &command);
+void send(const dj::CommandPayload &command);
 
 bool alive();                  // a STATE arrived within STATE_TIMEOUT_MS
 uint32_t stateAgeMs();         // UINT32_MAX before the first one
-const StatePayload &state();   // the latest one, all zeros before the first
-const TelemetryPayload &telemetry();
+const dj::StatePayload &state();   // the latest one, all zeros before the first
+const dj::TelemetryPayload &telemetry();
 const Stats &stats();
 
 }  // namespace stm32_link

@@ -38,7 +38,7 @@ them, also during a level, and the values are remembered:
 | --- | --- |
 | M | Motors on or off, or restart them after they stopped by themselves |
 | - and = | Resistance on top of what is tuned into the STM32, which is where it starts |
-| [ and ] | Speed, up to 60 rpm |
+| [ and ] | Speed, 3 to 60 rpm |
 
 A motor that stopped by itself stays off until the player restarts it, as the STM32 demands: after a fault,
 a freeze of the game or a pulled cable. The game says which one stopped. M, or pausing and resuming, restarts

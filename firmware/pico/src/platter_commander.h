@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-#include "link_protocol.h"
+#include "dj_protocol.h"
 
 struct Rumble {
     uint8_t strong = 0;   // left motor of a DualSense
@@ -13,19 +13,32 @@ struct Rumble {
 class PlatterCommander {
 public:
     void setUsbActive(bool active);
-    void onGameCommand(const CommandPayload &command, uint32_t nowMs);
-    void onRumble(Rumble rumble);
+    void onGameCommand(const dj::CommandPayload &command, uint32_t nowMs);
+    void onRumble(Rumble rumble) { rumble_ = rumble; }
 
     // The COMMAND to send now. All zeros unless the PC is connected and its game is talking.
-    CommandPayload build(uint32_t nowMs);
+    dj::CommandPayload build(uint32_t nowMs);
 
     bool gameAlive(uint32_t nowMs) const;
 
+    // What this platter is shaking at now. 0 = nothing.
+    float vibrationHz(int side, uint32_t nowMs) const;
+
 private:
-    void startVibration(int side, float strength, float hz, uint16_t ms);
+    enum class Source : uint8_t { None, Game, Rumble };
+    struct Vibration {
+        Source source = Source::None;   // who started the last one
+        uint32_t startedAtMs = 0;
+        uint32_t endsAtMs = 0;
+    };
+
+    void playRumble(int side, uint32_t nowMs);
+    void startVibration(int side, Source source, uint16_t ms, uint32_t nowMs);
+    void adjustVibration(int side, float strength, float hz);
     void clear();
 
-    CommandPayload command_{};
+    dj::CommandPayload command_{};
+    Vibration vibration_[2];
     bool usbActive_ = false;
     bool haveGame_ = false;
     uint32_t gameAtMs_ = 0;

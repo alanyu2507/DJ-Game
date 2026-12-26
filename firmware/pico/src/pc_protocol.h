@@ -4,7 +4,7 @@
 #pragma once
 #include <stdint.h>
 
-#include "link_protocol.h"
+#include "dj_protocol.h"
 
 namespace pc_protocol {
 
@@ -13,7 +13,7 @@ constexpr uint8_t VERSION = 1;
 constexpr char MAGIC[2] = {'D', 'J'};
 
 enum Operation : uint8_t {
-    PLATTERS = 1,   // followed by a CommandPayload; repeat it at least every 50 ms
+    PLATTERS = 1,   // followed by a dj::CommandPayload; repeat it at least every 50 ms
     BOOTSEL = 2,    // restart as a USB drive, ready for a new UF2
     RESTART = 3,
 };
@@ -25,7 +25,7 @@ struct Request {
     char magic[2];
     uint8_t version;
     uint8_t operation;
-    CommandPayload platters;   // only for PLATTERS; the board sets COMMAND_PC_ALIVE itself
+    dj::CommandPayload platters;   // only for PLATTERS; the board sets COMMAND_PC_ALIVE itself
 };
 static_assert(sizeof(Request) == 45, "Request layout");
 

@@ -3,7 +3,8 @@
 #pragma once
 #include <stdint.h>
 
-#include "link_protocol.h"
+#include "dj_protocol.h"
+#include "push_filter.h"
 
 struct GamepadState {
     struct Stick {
@@ -26,11 +27,17 @@ struct GamepadState {
 // Knob high   D-pad right       Circle
 class Controls {
 public:
-    GamepadState map(const StatePayload &state);
+    // vibrationHz: what each platter is shaking at now, 0 = nothing.
+    GamepadState map(const dj::StatePayload &state, const float (&vibrationHz)[2]);
 
 private:
     enum class Region : uint8_t { Low, Middle, High };
     static Region knobRegion(int value, Region previous);
 
+    void readPlatters(const dj::StatePayload &state);
+
     Region region_[2] = {Region::Middle, Region::Middle};
+    PushFilter push_[2];
+    bool haveState_ = false;
+    uint32_t stateMs_ = 0;   // the STM32's time of the last STATE that was read
 };

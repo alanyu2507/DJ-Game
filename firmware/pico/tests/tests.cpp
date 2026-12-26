@@ -8,10 +8,12 @@
 
 #include "config.h"
 #include "controls.h"
+#include "dj_protocol.h"
 #include "dualsense_input.h"
 #include "dualsense_output.h"
-#include "packet.h"
 #include "platter_commander.h"
+
+using namespace dj;
 
 namespace {
 
@@ -27,33 +29,23 @@ int failures = 0;
 
 using Bytes = std::vector<uint8_t>;
 
-Bytes encode(uint8_t type, uint8_t sequence, const void *payload, uint8_t size) {
-    uint8_t frame[packet::MAX_FRAME];
-    const size_t length = packet::encode(type, sequence, payload, size, frame);
+template <typename T>
+Bytes encode(dj::PacketEncoder &encoder, dj::MessageType type, const T &payload) {
+    uint8_t frame[dj::MAX_ENCODED];
+    const size_t length = encoder.encode(type, &payload, sizeof payload, frame);
     return Bytes(frame, frame + length);
 }
 
-struct Counts { int received = 0, corrupted = 0; };
-
-Counts feed(packet::Receiver &receiver, const Bytes &bytes) {
-    Counts counts;
-    for (uint8_t byte : bytes) {
-        const packet::Result result = receiver.push(byte);
-        counts.received += result == packet::Result::Received;
-        counts.corrupted += result == packet::Result::Corrupted;
-    }
-    return counts;
-}
-
-// The two test packets in the protocol document.
+// The two test packets in PROTOCOL.md.
 void testDocumentedPackets() {
-    CHECK(packet::crc16(reinterpret_cast<const uint8_t *>("123456789"), 9) == 0x29B1);
+    CHECK(dj::crc16(reinterpret_cast<const uint8_t *>("123456789"), 9) == 0x29B1);
 
+    dj::PacketEncoder encoder;
     CommandPayload command{};
     Bytes idle = {0x03, 0x01, 0x03, 0x02, 0x29};
     idle.insert(idle.end(), 40, 0x01);
     idle.insert(idle.end(), {0x03, 0x30, 0x9F, 0x00});
-    CHECK(encode(LINK_COMMAND, 0, &command, sizeof command) == idle);
+    CHECK(encode(encoder, dj::MessageType::Command, command) == idle);
 
     command.flags = COMMAND_PC_ALIVE | COMMAND_ENABLE_MOTORS;
     command.platter[0].flags = PLATTER_SPIN;
@@ -62,71 +54,62 @@ void testDocumentedPackets() {
     spin.insert(spin.end(), 34, 0x01);
     spin.insert(spin.end(), {0x03, 0x26, 0x8A, 0x00});
     CHECK(spin.size() == 49);
-    CHECK(encode(LINK_COMMAND, 1, &command, sizeof command) == spin);
+    CHECK(encode(encoder, dj::MessageType::Command, command) == spin);
 }
 
-void testRoundTrips() {
-    std::mt19937 random(1);
-    packet::Receiver receiver;
-    for (int i = 0; i < 20000; ++i) {
-        Bytes payload;
-        payload.reserve(1);
-        payload.resize(random() % (packet::MAX_PAYLOAD + 1));
-        for (uint8_t &byte : payload) byte = random() % 3 ? random() : 0;
-        const Bytes frame = encode(random() % 256, i, payload.data(), payload.size());
-        CHECK(frame.size() <= 136);
-        for (size_t j = 0; j + 1 < frame.size(); ++j) CHECK(frame[j] != 0);
-        CHECK(feed(receiver, frame).received == 1);
-        CHECK(receiver.sequence() == static_cast<uint8_t>(i));
-        CHECK(receiver.payloadSize() == payload.size());
-        CHECK(payload.empty() || memcmp(receiver.payload(), payload.data(), payload.size()) == 0);
-    }
-    StatePayload state{};
-    TelemetryPayload telemetry{};
-    CHECK(encode(LINK_STATE, 0, &state, sizeof state).size() == 67);
-    CHECK(encode(LINK_TELEMETRY, 0, &telemetry, sizeof telemetry).size() == 60);
-}
-
+// A line with noise on it: every good packet still arrives, and no bad one does.
 void testDamagedStream() {
     std::mt19937 random(2);
-    packet::Receiver receiver;
+    dj::PacketEncoder encoder;
+    dj::PacketDecoder decoder;
+    auto received = [&](const Bytes &bytes) {
+        int count = 0;
+        for (uint8_t byte : bytes) count += decoder.feed(byte);
+        return count;
+    };
     StatePayload state{};
-    const Bytes good = encode(LINK_STATE, 7, &state, sizeof state);
-
-    CHECK(feed(receiver, Bytes(good.begin() + 20, good.end())).corrupted == 1);   // joined midway
-    CHECK(feed(receiver, good).received == 1);
-    CHECK(feed(receiver, Bytes(1000, 0x55)).received == 0);                       // too long
-    CHECK(feed(receiver, {0x00}).corrupted == 1);
-    CHECK(feed(receiver, good).received == 1);
-
+    const Bytes first = encode(encoder, dj::MessageType::State, state);
+    CHECK(first.size() == 67);
+    CHECK(received(Bytes(first.begin() + 20, first.end())) == 0);   // joined midway
     for (int i = 0; i < 20000; ++i) {
+        for (uint8_t *byte = reinterpret_cast<uint8_t *>(&state); byte < reinterpret_cast<uint8_t *>(&state + 1); ++byte) {
+            *byte = random() % 3 ? random() : 0;
+        }
+        const Bytes good = encode(encoder, dj::MessageType::State, state);
         Bytes bad = good;
         bad[random() % (bad.size() - 1)] ^= 1 + random() % 255;
-        CHECK(feed(receiver, bad).received == 0);
-        feed(receiver, {0x00});
-        CHECK(feed(receiver, good).received == 1);
+        CHECK(received(bad) == 0);
+        received({0x00});
+        CHECK(received(good) == 1);
+        StatePayload copy;
+        CHECK(decoder.type() == dj::MessageType::State && decoder.read(copy));
+        CHECK(memcmp(&copy, &state, sizeof copy) == 0);
+        TelemetryPayload other;
+        CHECK(!decoder.read(other));
     }
-
-    const Bytes otherVersion = {2, LINK_STATE, 0, 0};
-    const uint16_t crc = packet::crc16(otherVersion.data(), 4);
-    const Bytes frame = {3, 2, LINK_STATE, 1, 3, static_cast<uint8_t>(crc), static_cast<uint8_t>(crc >> 8), 0};
-    CHECK((crc & 0xFF) && (crc >> 8));
-    CHECK(feed(receiver, frame).corrupted == 1);
 }
 
 StatePayload restingBoard() {
     StatePayload state{};
     for (int side = 0; side < 2; ++side) {
         state.knob[side] = state.slider[side] = 2048;
-        state.platter[side].flags = PLATTER_ONLINE | PLATTER_ENCODER_FRESH;
+        state.platter[side].flags = PLATTER_ONLINE | PLATTER_ENCODER_OK;
     }
     return state;
+}
+
+constexpr float STILL[2] = {0.0f, 0.0f};
+
+// The next STATE, 2 ms later.
+GamepadState mapNext(Controls &controls, StatePayload &state, const float (&vibrationHz)[2] = STILL) {
+    state.uptimeMs += 2;
+    return controls.map(state, vibrationHz);
 }
 
 void testControls() {
     Controls controls;
     StatePayload state = restingBoard();
-    GamepadState pad = controls.map(state);
+    GamepadState pad = mapNext(controls, state);
     for (const GamepadState::Stick &stick : pad.stick) {
         CHECK(stick.x == 128);
         CHECK(stick.y >= 127 && stick.y <= 128);
@@ -139,21 +122,44 @@ void testControls() {
     state.button[1] = 1;
     state.platter[0].velocity = 1.0f;     // clockwise at 360 degrees/s
     state.platter[1].velocity = -5.0f;
-    pad = controls.map(state);
+    pad = mapNext(controls, state);
     CHECK(pad.stick[0].y == 0 && pad.stick[1].y == 255);
     CHECK(pad.stick[0].x == 255 && pad.stick[1].x == 0);
     CHECK(!pad.stickPressed[0] && pad.stickPressed[1]);
 
     // Spun by its motor, a platter reads as centered until the player pushes it.
     state.platter[0].velocity = state.platter[0].targetVelocity = 0.556f;
-    CHECK(controls.map(state).stick[0].x == 128);
+    CHECK(mapNext(controls, state).stick[0].x == 128);
     state.platter[0].velocity = 0.0f;
-    CHECK(controls.map(state).stick[0].x == 57);
+    CHECK(mapNext(controls, state).stick[0].x == 57);
     state.platter[0].velocity = NAN;
-    CHECK(controls.map(state).stick[0].x == 128);
+    CHECK(mapNext(controls, state).stick[0].x == 128);
     state.platter[0].velocity = 1.0f;
     state.platter[0].flags = PLATTER_ONLINE;   // stale encoder
-    CHECK(controls.map(state).stick[0].x == 128);
+    CHECK(mapNext(controls, state).stick[0].x == 128);
+}
+
+// A vibration must not move the stick, a player who pushes during one must, and the first
+// STATE after it counts in full again.
+void testVibratingPlatter() {
+    for (float hz : {20.0f, 45.0f, 50.0f, 60.0f, 80.0f, 90.0f, 120.0f, 200.0f}) {
+        for (float push : {0.0f, -0.556f}) {
+            Controls controls;
+            StatePayload state = restingBoard();
+            const float shaking[2] = {hz, 0.0f};
+            for (int i = 0; i < 500; ++i) {
+                const float wave = 0.3f * sinf(2.0f * static_cast<float>(M_PI) * hz * i / 500.0f);
+                state.platter[0].targetVelocity = 0.556f;
+                state.platter[0].velocity = 0.556f + push + wave;
+                const int x = mapNext(controls, state, shaking).stick[0].x;
+                if (i < 50) continue;   // the first cycles
+                if (push == 0.0f) CHECK(x == 128);
+                else CHECK(abs(x - 57) <= 7);
+            }
+            state.platter[0].velocity = 1.056f;
+            CHECK(mapNext(controls, state).stick[0].x == 128 + 64);
+        }
+    }
 }
 
 void testKnobRegions() {
@@ -161,7 +167,7 @@ void testKnobRegions() {
     StatePayload state = restingBoard();
     auto at = [&](int value) {
         state.knob[0] = state.knob[1] = value;
-        const GamepadState pad = controls.map(state);
+        const GamepadState pad = mapNext(controls, state);
         CHECK(pad.dpadLeft == pad.square && pad.dpadRight == pad.circle);
         return pad.dpadRight - pad.dpadLeft;
     };
@@ -262,18 +268,66 @@ void testCommanderVibration() {
     commander.onGameCommand(wanted, 20);                      // same ID: not a new vibration
     CHECK(commander.build(20).platter[1].vibrationId == first.vibrationId);
 
-    commander.onRumble({0, 128});
-    const PlatterCommand rumbling = commander.build(30).platter[1];
-    CHECK(rumbling.vibrationId != first.vibrationId && rumbling.vibrationHz == config::WEAK_RUMBLE_HZ);
-    commander.onGameCommand(wanted, 40);
-    CHECK(commander.build(40).platter[1].vibrationId == rumbling.vibrationId);
-    commander.onRumble({0, 0});
-    const PlatterCommand stopped = commander.build(40).platter[1];
-    CHECK(stopped.vibrationId != rumbling.vibrationId && stopped.vibrationStrength == 0.0f);
+    CHECK(commander.vibrationHz(1, 20) == 60.0f && commander.vibrationHz(0, 20) == 0.0f);
 
+    wanted.platter[1].vibrationStrength = 0.2f;               // it may change while it plays
+    wanted.platter[1].vibrationHz = 5.0f;
+    commander.onGameCommand(wanted, 30);
+    CHECK(commander.build(30).platter[1].vibrationId == first.vibrationId);
+    CHECK(commander.build(30).platter[1].vibrationStrength == 0.2f);
+    CHECK(commander.build(30).platter[1].vibrationHz == config::MIN_VIBRATION_HZ);
+    commander.onGameCommand(wanted, 90 + config::VIBRATION_FADE_MS);
+    CHECK(commander.vibrationHz(1, 90 + config::VIBRATION_FADE_MS) == 0.0f);
+}
+
+void testCommanderRumble() {
+    PlatterCommander commander;
+    commander.setUsbActive(true);
+    CommandPayload wanted = spinning();
+    commander.onRumble({0, 128});
+
+    int started = 0;
+    uint8_t id = 0;
+    for (uint32_t now = 0; now < 1000; now += 10) {           // it carries on without a gap
+        commander.onGameCommand(wanted, now);
+        const PlatterCommand rumbling = commander.build(now).platter[1];
+        CHECK(rumbling.vibrationMs == 500 && rumbling.vibrationHz == config::WEAK_RUMBLE_HZ);
+        CHECK(rumbling.vibrationStrength > 0.49f);
+        started += rumbling.vibrationId != id;
+        id = rumbling.vibrationId;
+    }
+    CHECK(started == 4);
+
+    commander.onRumble({255, 0});                             // a change takes effect at once
+    commander.onGameCommand(wanted, 1000);
+    CHECK(commander.build(1000).platter[1].vibrationStrength == 1.0f);
+
+    wanted.platter[1].vibrationId = 3;                        // the game's own hit goes first
+    wanted.platter[1].vibrationStrength = 0.7f;
+    wanted.platter[1].vibrationHz = 80.0f;
+    wanted.platter[1].vibrationMs = 70;
+    commander.onGameCommand(wanted, 1010);
+    CHECK(commander.build(1010).platter[1].vibrationHz == 80.0f);
+    commander.onGameCommand(wanted, 1070);
+    CHECK(commander.build(1070).platter[1].vibrationHz == 80.0f);
+    CHECK(commander.build(1080).platter[1].vibrationHz == config::STRONG_RUMBLE_HZ);
+
+    id = commander.build(1080).platter[1].vibrationId;
+    commander.onRumble({0, 0});
+    CHECK(commander.build(1090).platter[1].vibrationId == id);
+    CHECK(commander.build(1090).platter[1].vibrationStrength == 0.0f);
+
+    wanted.flags = 0;                                         // motors off: rumble is ignored
+    commander.onRumble({255, 255});
+    commander.onGameCommand(wanted, 1100);
+    CHECK(commander.build(1100).flags == COMMAND_PC_ALIVE);
+    CHECK(commander.build(1100).platter[1].vibrationStrength == 0.0f);
+
+    wanted.flags = COMMAND_ENABLE_MOTORS;
     for (int i = 1; i <= 600; ++i) {                          // the ID wraps without using 0
         commander.onRumble({static_cast<uint8_t>(i % 2 ? 200 : 0), 0});
-        CHECK(commander.build(40).platter[0].vibrationId != 0);
+        commander.onGameCommand(wanted, 1100 + i * 10);
+        CHECK(commander.build(1100 + i * 10).platter[0].vibrationId != 0);
     }
 }
 
@@ -298,13 +352,14 @@ void testRumbleReports() {
 
 int main() {
     testDocumentedPackets();
-    testRoundTrips();
     testDamagedStream();
     testControls();
+    testVibratingPlatter();
     testKnobRegions();
     testInputReport();
     testCommanderSafety();
     testCommanderVibration();
+    testCommanderRumble();
     testRumbleReports();
     if (failures) printf("%d checks failed\n", failures);
     else puts("All tests passed");
