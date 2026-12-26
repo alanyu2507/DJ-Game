@@ -1,22 +1,26 @@
-"""Writes the levels of Triad, the game with two circles, for songs that build_song.py knows.
+"""Writes the levels of Triad, the game with one or two circles, for songs that build_song.py knows.
 
     python tools/build_triad.py tools/songs/NAME.json STEMS
 
 Reads play/levels/NAME.json for the song's length and drops, listens to the stems, and writes
-triad/levels/NAME.json: for each pace the bars that come in and the moves that get a hand there.
+triad/levels/NAME.json: for each pace the bars that come in and the moves that get a hand there,
+once for two circles ("paces") and once for a single one ("single").
 
 How a level is made: each hand follows one part of the song, as in build_song.py, and its bars
 come in where that part really strikes. A part that rings on makes a bar that is held. High notes
 are at the top, low notes at the bottom, and which third a bar comes from follows PATTERNS,
-which repeat when a section of the song returns.
+which repeat when a section of the song returns. A single circle follows the parts of both hands
+in turns, two measures each, and gets more bars than either of the two circles.
 
 Every change of place is a move with its own time, and moves only happen if there is a free hand.
 On the DJ board the hands are crossed: a hand turns one circle's turntable, and works the slider
 and the button of the other circle. So nobody turns a circle while the other one is being held.
+A single circle is turned by one hand, and moved and caught by the other.
 Needs numpy, scipy and soundfile.
 """
 import json
 import sys
+from itertools import zip_longest
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +38,8 @@ PACES = [
     dict(notes=2.0, apart=1.0, between=0.5, fine=2, turn=0.48, slide=0.38, reach=0.10, hold=4, every=4),
     dict(notes=2.8, apart=0.5, between=0.5, fine=2, turn=0.34, slide=0.27, reach=0.06, hold=3, every=4),
 ]
+# The same for a single circle, where it differs
+SINGLE = [dict(notes=1.9), dict(notes=2.8), dict(notes=3.6)]
 # Which way each hand turns before its next bars, 1 is clockwise: (left hand, right hand).
 PATTERNS = [
     ([1, 1, 1, 0], [-1, -1, -1, 0]),
@@ -93,11 +99,13 @@ class Hands:
         self.busy[self.of(deck, control)].append(((deck, control), start, end))
 
 
-def write(song, sheet, chart, pace, melodies):
-    rules, sections, second = PACES[pace], sheet["sections"], 60 / sheet["bpm"]
-    notes = pick_notes(song, sections, chart, rules)
+def write(song, sheet, chart, pace, melodies, single=False):
+    rules = PACES[pace] | SINGLE[pace] if single else PACES[pace]
+    decks = (0,) if single else (0, 1)
+    sections, second = sheet["sections"], 60 / sheet["bpm"]
+    notes = pick_notes(song, sections, chart, rules, decks)
     add_holds(notes, song, sections, rules, second)
-    notes = add_drops(notes, chart["drops"], rules)
+    notes = add_drops(notes, chart["drops"], rules, decks)
     hands = Hands(rules)
     for note in notes:
         hands.take(note["deck"], "press", note["beat"] * second, (note["beat"] + note["length"]) * second)
@@ -148,7 +156,7 @@ def write(song, sheet, chart, pace, melodies):
                 moves=[[m["deck"], m["control"], round(m["start"], 3), round(m["end"], 3), m["to"]] for m in moves])
 
 
-def pick_notes(song, sections, chart, rules):
+def pick_notes(song, sections, chart, rules, decks):
     """The places where the parts strike hardest."""
     wanted = []
     for section in sections:
@@ -156,11 +164,13 @@ def pick_notes(song, sections, chart, rules):
         share = section.get("notes", 1.0)
         if share == 0:
             continue
-        for deck in (0, 1):
-            parts = [part for part in section["hands"][deck] if song.alive(part, start, min(start + 8, end))] or section["hands"][deck]
-            for i, a in enumerate(range(start, end, 8)):  # both parts of a hand get their turn
-                wanted += [found + (part,) for part in [parts[i % len(parts)]]
-                           for found in choose(song, part, a, min(a + 8, end), start, rules, share, deck)]
+        for deck in decks:
+            parts = parts_of(song, section, start, end, deck)
+            if len(decks) == 1:
+                parts = [part for pair in zip_longest(parts, parts_of(song, section, start, end, 1)) for part in pair if part]
+            for i, a in enumerate(range(start, end, 8)):  # every part gets its turn
+                part = parts[i % len(parts)]
+                wanted += [found + (part,) for found in choose(song, part, a, min(a + 8, end), start, rules, share, deck)]
     wanted.sort(reverse=True)
     taken = []
     for strength, at, deck, part in wanted:
@@ -171,6 +181,11 @@ def pick_notes(song, sections, chart, rules):
         taken.append(dict(beat=at, deck=deck, length=0, part=part))
     taken.sort(key=lambda note: (note["beat"], note["deck"]))
     return taken
+
+
+def parts_of(song, section, start, end, hand):
+    parts = section["hands"][hand]
+    return [part for part in parts if song.alive(part, start, min(start + 8, end))] or parts
 
 
 def add_holds(notes, song, sections, rules, second):
@@ -194,8 +209,8 @@ def add_holds(notes, song, sections, rules, second):
             recent[deck] = end
 
 
-def add_drops(notes, drops, rules):
-    """The dark bar before a drop is one long hold for both hands, and the drop hits both."""
+def add_drops(notes, drops, rules, decks):
+    """The dark bar before a drop is one long hold for every circle, and the drop hits them all."""
     length = 3.0 if rules["slide"] < 0.5 else 2.5
     for drop in drops:
         if drop < 8:
@@ -210,7 +225,7 @@ def add_drops(notes, drops, rules):
             if drop - 4 - rules["apart"] < note["beat"] < drop - 4:
                 continue
             kept.append(note)
-        for deck in (0, 1):
+        for deck in decks:
             kept.append(dict(beat=drop - 4, deck=deck, length=length, part="dark"))
             kept.append(dict(beat=drop, deck=deck, length=0, part="drop"))
         notes = sorted(kept, key=lambda note: (note["beat"], note["deck"]))
@@ -245,18 +260,30 @@ def main():
     song = Song(sheet, stems, first, beats)
     voice = heard(stems / f"{VOICE}.flac", first, 0, round(beats * song.beat), sheet)
     melodies = {VOICE: pitches(voice, song.beat, beats)}
-    paces = [write(song, sheet, chart, pace, melodies) for pace in range(3)]
-    for pace, level in enumerate(paces):
-        notes, moves = level["notes"], level["moves"]
-        both = len({n[0] for n in notes if n[1] == 0} & {n[0] for n in notes if n[1] == 1})
-        slots = [sum(n[2] == s for n in notes) for s in range(3)]
-        thirds = [sum(n[3] == s for n in notes) for s in range(3)]
-        print(f"{name} pace {pace}: {len(notes)} bars ({sum(n[4] > 0 for n in notes)} held, {both} pairs), "
-              f"{sum(m[1] == 'turn' for m in moves)} turns, {sum(m[1] == 'slide' for m in moves)} slides, "
-              f"{len(notes) / chart['bars']:.1f} per measure, heights {slots}, thirds {thirds}")
-    rows = ",\n".join("  {\n" + ",\n".join(f'   "{key}": [\n' + ",\n".join("    " + json.dumps(row) for row in level[key]) + "\n   ]" for key in ("notes", "moves")) + "\n  }" for level in paces)
+    level = {}
+    for kind in ("paces", "single"):
+        level[kind] = [write(song, sheet, chart, pace, melodies, kind == "single") for pace in range(3)]
+        for pace, written in enumerate(level[kind]):
+            print(f"{name}, {kind} {pace}: {describe(written, chart['bars'])}")
     out = ROOT / f"triad/levels/{name}.json"
-    out.write_text('{\n "paces": [\n' + rows + "\n ]\n}\n")
+    out.write_text("{\n" + ",\n".join(f' "{kind}": [\n{as_text(paces)}\n ]' for kind, paces in level.items()) + "\n}\n")
+
+
+def describe(written, bars):
+    notes, moves = written["notes"], written["moves"]
+    both = len({n[0] for n in notes if n[1] == 0} & {n[0] for n in notes if n[1] == 1})
+    slots = [sum(n[2] == s for n in notes) for s in range(3)]
+    thirds = [sum(n[3] == s for n in notes) for s in range(3)]
+    return (f"{len(notes)} bars ({sum(n[4] > 0 for n in notes)} held, {both} pairs), "
+            f"{sum(m[1] == 'turn' for m in moves)} turns, {sum(m[1] == 'slide' for m in moves)} slides, "
+            f"{len(notes) / bars:.1f} per measure, heights {slots}, thirds {thirds}")
+
+
+def as_text(paces):
+    """One row per line."""
+    return ",\n".join("  {\n" + ",\n".join(
+        f'   "{key}": [\n' + ",\n".join("    " + json.dumps(row) for row in written[key]) + "\n   ]"
+        for key in ("notes", "moves")) + "\n  }" for written in paces)
 
 
 if __name__ == "__main__":

@@ -43,8 +43,8 @@ func grind(middle: Vector2, angle: float, delta: float) -> void:
 		_throw(middle, angle, share, 0.8)
 
 
-func throw_all(middle: Vector2, angle: float) -> void:
-	for i in 60:
+func throw_all(middle: Vector2, angle: float, count := 60) -> void:
+	for i in count:
 		_throw(middle, angle, signf(_random.randf() - 0.5) if i % 2 else _random.randf_range(-1.0, 1.0), 1.25)
 
 

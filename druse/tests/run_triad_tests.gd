@@ -11,9 +11,12 @@ func _init() -> void:
 	var levels := RingChart.levels(true)
 	_check(levels.size() == 3, "there are three songs")
 	for level in levels:
-		for pace in 3:
-			var chart := RingChart.load_level(level.id, pace)
-			var title := "%s, %s" % [level.id, DialText.PACES[pace]]
+		for i in 6:
+			var pace := i % 3
+			var single := i >= 3
+			var chart := RingChart.load_level(level.id, pace, single)
+			var title := "%s, %s, %s" % [level.id, DialText.PACES[pace], "one circle" if single else "two circles"]
+			_check(chart.decks == (1 if single else 2) and chart.notes[1].is_empty() == single, "%s: every circle has bars" % title)
 			var problems := RingRules.problems(chart)
 			_check(problems.is_empty(), "%s follows the rules:\n  %s" % [title, "\n  ".join(problems)])
 			_test_mixture(chart, title)
@@ -23,6 +26,7 @@ func _init() -> void:
 	_test_stick()
 	_test_platter()
 	_test_slider()
+	_test_single()
 	_test_places()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -38,7 +42,7 @@ func _check(ok: bool, what: String) -> void:
 ## Every part of the board gets used, and it isn't all about the button.
 func _test_mixture(chart: RingChart, title: String) -> void:
 	var count := 0
-	for deck in 2:
+	for deck in chart.decks:
 		var slots := [0, 0, 0]
 		var thirds := [0, 0, 0]
 		var held := 0
@@ -200,3 +204,22 @@ func _test_places() -> void:
 			_check(out.cross(next) < 0.0, "the next third is clockwise")
 		_check(Vector2.from_angle(RingPlace.angle(deck, 0)).x * RingPlace.side(deck) > 0.99, "the first third looks outwards")
 	_check(RingPlace.HEIGHTS[1] - RingPlace.HEIGHTS[0] > RingPlace.LAND * 2.0, "circles at two heights stay apart")
+
+
+## A single circle can be moved from both sides, and the slider that moved last places it.
+func _test_single() -> void:
+	var player := RingPlayer.new(true, true)
+	player.reset(null)
+	_check(player.rings[0] == player.rings[1], "both sides hold the same circle")
+	player.read_board(0, Vector2(_axis(10), 0.0))
+	player.read_board(1, Vector2(_axis(10), -1.0))
+	_check(player.rings[0].slot == 0, "the other side's slider moves it")
+	for i in 5:
+		player.read_board(0, Vector2(_axis(10), 0.0))
+		player.read_board(1, Vector2(_axis(10), -1.0))
+	_check(player.rings[0].slot == 0, "a slider that rests leaves it alone")
+	player.read_board(0, Vector2(_axis(10), 1.0))
+	_check(player.rings[0].slot == 2, "until it moves")
+	for reading in range(10, 100):
+		player.read_board(1, Vector2(_axis(reading), -1.0))
+	_check(player.rings[0].third == 1 and player.turning == 1, "either turntable turns it")

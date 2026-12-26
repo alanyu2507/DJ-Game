@@ -1,6 +1,8 @@
 // One circle: a thick, lightly smoked glass disc, seen through as in play/dial/glass_body.gdshader.
 // It is bent at the front, meets the light inside at its depth, and is bent again at the back.
-// The third under the player's bar glows; a caught bar floods the disc.
+// The third under the player's bar glows; a caught bar floods the disc and sends ripples through it.
+// Threads of light drift inside, and three fine rings swing with the parts of the song. A bar that
+// got away cracks the glass from the side it came from. The cracks close again.
 shader_type spatial;
 render_mode cull_back, depth_draw_never, shadows_disabled;
 
@@ -19,6 +21,13 @@ uniform float held = 0.0; // a bar is being held
 uniform float held_share = 0.0; // how much of it is over
 uniform float kick = 0.0;
 uniform float heard = 0.0; // how loud the circle's part of the song is
+uniform vec4 voices = vec4(0.0); // the same for bass, drums, chords and voice
+uniform float heat = 0.0; // grows with every bar caught in a row
+uniform vec2 swirl = vec2(0.0); // how far the light inside has turned, and its middle ahead of its rim
+uniform vec3 ripple = vec3(0.0, 9.0, 0.0); // the last hit: angle, seconds since, force
+const int CRACKS = 3;
+uniform vec4 cracks[CRACKS]; // angle, how far they reach (0 to 1), seed, how fresh they are
+uniform float shock = 0.0; // 1 when a bar was missed, falling to 0
 
 uniform vec3 tint : source_color = vec3(0.62, 0.60, 0.72);
 uniform vec3 milk : source_color = vec3(0.3);
@@ -29,6 +38,7 @@ uniform vec3 block_inner : source_color;
 uniform vec3 block_outer : source_color;
 uniform vec3 laser : source_color;
 uniform vec3 hue : source_color = vec3(1.0);
+uniform vec3 wound : source_color = vec3(0.9, 0.1, 0.08); // light of a miss
 
 const float RADIUS = 0.29;
 const float HALF_THICK = 0.075;
@@ -68,6 +78,56 @@ float apart(float a, float b) {
 	return abs(mod(a - b + PI, TAU) - PI);
 }
 
+float noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(cell), hash(cell + vec2(1, 0)), f.x), mix(hash(cell + vec2(0, 1)), hash(cell + vec2(1, 1)), f.x), f.y);
+}
+
+vec2 turn_by(vec2 p, float a) {
+	return mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * p;
+}
+
+// Threads of light that curl around each other, brightest where two layers of noise agree.
+float threads(vec2 q, float seed) {
+	float r = length(q);
+	q = turn_by(q, swirl.x + swirl.y * (1.1 - r) + seed);
+	q += 0.55 * vec2(noise(q * 2.1 + vec2(clock * 0.16, seed)), noise(q * 2.1 - vec2(seed, clock * 0.13))) - 0.27;
+	float line = 1.0 - abs(2.0 * noise(q * 3.4 + seed * 7.0 + clock * 0.10) - 1.0);
+	float fine = 1.0 - abs(2.0 * noise(q * 7.5 - clock * 0.17) - 1.0);
+	return pow(line, 9.0) * (0.45 + 0.9 * fine * fine) + 0.35 * pow(fine, 14.0);
+}
+
+// Distance to the edge of the shard of broken glass this is in, in disc radii, and the shard's
+// luck. Shards are small where the bar hit the rim and large far from there.
+vec2 crack_at(vec2 q, vec4 crack) {
+	vec2 to = q - vec2(cos(crack.x), sin(crack.x));
+	float dense = 2.6 * pow(length(to) + 0.06, -0.42);
+	to = to * dense + crack.z;
+	vec2 cell = floor(to);
+	float first = 9.0;
+	float second = 9.0;
+	vec2 first_at = vec2(0.0);
+	vec2 second_at = vec2(0.0);
+	for (int i = 0; i < 9; i++) {
+		vec2 spot = cell + vec2(float(i % 3), float(i / 3)) - 1.0;
+		spot += 0.08 + 0.84 * vec2(hash(spot), hash(spot + 17.3));
+		float d = dot(spot - to, spot - to);
+		if (d < first) {
+			second = first;
+			second_at = first_at;
+			first = d;
+			first_at = spot;
+		} else if (d < second) {
+			second = d;
+			second_at = spot;
+		}
+	}
+	float edge = dot(0.5 * (first_at + second_at) - to, normalize(second_at - first_at + 1e-4));
+	return vec2(edge / dense, hash(first_at));
+}
+
 vec3 draw(vec2 p, float pixel, inout float veil) {
 	vec3 glow = vec3(0.0);
 	float r = length(p) / RADIUS;
@@ -92,6 +152,18 @@ vec3 draw(vec2 p, float pixel, inout float veil) {
 	float hub = abs(length(p) - RADIUS * 0.14) - 0.0014;
 	glow += edge_light * fill(hub, pixel) * 0.55;
 	glow += light * exp(-r * 9.0) * (0.25 + 0.6 * kick * heard);
+	// A ring leaves the hub on each kick
+	float beat_ring = sqrt(clamp(1.0 - kick, 0.0, 1.0)) * 1.15;
+	glow += light * exp(-abs(r - beat_ring) * 26.0) * kick * 0.26 * smoothstep(1.0, 0.85, r);
+	// The song itself: three rings that swing with its parts
+	float swing = 0.055 * voices.x * sin(angle * 3.0 + clock * 2.1) + 0.040 * voices.z * sin(angle * 7.0 - clock * 3.3);
+	float shiver = 0.032 * voices.w * sin(angle * 19.0 + clock * 9.0) * sin(angle * 2.0 - clock * 1.7) + 0.030 * voices.y * kick * sin(angle * 12.0);
+	for (int i = 0; i < 3; i++) {
+		float at_r = 0.66 + 0.075 * float(i) + swing * (1.0 - 0.75 * float(i)) + shiver * (0.4 + 0.5 * float(i));
+		float d = abs(r - at_r) * RADIUS;
+		float loud = 0.16 + 0.75 * heard;
+		glow += mix(hue, edge_light, 0.35 * float(i)) * (fill(d - 0.0011, pixel) * 0.75 + exp(-d * 130.0) * 0.22) * loud * (1.0 - 0.22 * float(i)) * (1.0 + 0.6 * heat);
+	}
 	glow += strike_color * spark * (0.06 + 0.44 * smoothstep(0.1, 1.0, r) * (0.35 + 0.65 * within));
 	return glow;
 }
@@ -101,6 +173,29 @@ void fragment() {
 	n = normalize(n + vec3(at.xy * vec2(0.34, 0.26), 0.0) * step(0.5, n.z)); // a trace of curvature
 	vec3 look = normalize(at - eye);
 	float pixel = max(length(fwidth(at.xy)) * 0.7, 1e-5);
+	// Where a hit's ripple passes, and in each shard of cracked glass, light is bent another way
+	vec2 q = at.xy / RADIUS;
+	float front = step(0.5, facing.z);
+	vec2 hit_at = vec2(cos(ripple.x), sin(ripple.x));
+	float from_hit = length(q - hit_at);
+	float wave = (from_hit - ripple.y * 4.2) * 5.5;
+	float swell = exp(-wave * wave) * ripple.z * exp(-ripple.y * 2.6) * front;
+	n = normalize(n + vec3((q - hit_at) / max(from_hit, 0.05) * -wave * swell * 0.55, 0.0));
+	float crack = 0.0;
+	float fresh = 0.0;
+	for (int i = 0; i < CRACKS; i++) {
+		if (cracks[i].y < 0.01) {
+			continue;
+		}
+		vec2 found = crack_at(q, cracks[i]);
+		float reach = cracks[i].y * 1.7 * (0.7 + 0.6 * found.y);
+		float there = smoothstep(reach, reach - 0.06, length(q - vec2(cos(cracks[i].x), sin(cracks[i].x)))) * front;
+		float wide = 0.0011 + 0.0026 * cracks[i].w;
+		float line = fill(found.x * RADIUS - wide, pixel) + 0.30 * exp(-found.x * RADIUS * 190.0);
+		crack = max(crack, line * there);
+		fresh = max(fresh, line * there * cracks[i].w);
+		n = normalize(n + vec3(cos(found.y * 40.0), sin(found.y * 40.0), 0.0) * 0.16 * there);
+	}
 	vec3 in_ = refract(look, n, 1.0 / IOR);
 	vec2 slope = in_.xy / max(-in_.z, 0.15);
 
@@ -156,12 +251,31 @@ void fragment() {
 	// The light inside lies a little behind the face
 	vec2 p = at.xy + slope * max(at.z + 0.01, 0.0);
 	inside_at = p;
+	// A miss tears the picture inside into strips for a moment
+	float strip = floor(p.y * 46.0) + floor(clock * 24.0) * 7.0;
+	float torn = shock * shock * step(0.45, hash(vec2(strip, 3.0)));
+	p.x += (hash(vec2(strip, 1.0)) - 0.5) * 0.10 * torn;
 	float veil = 1.0;
 	vec3 glow = draw(p, pixel, veil) * play_alpha;
+	if (play_alpha > 0.0) {
+		// Threads at two depths, which move apart as the disc leans
+		vec2 near_q = p / RADIUS;
+		vec2 deep_q = (at.xy + slope * max(at.z + 0.055, 0.0)) / RADIUS;
+		float body = smoothstep(1.02, 0.80, length(near_q)) * front;
+		float alive = (0.16 + 0.62 * heard + 0.12 * kick * heard) * (1.0 + 0.9 * heat) + 0.35 * spark;
+		vec3 warm = mix(hue, laser, 0.25 + 0.5 * heat);
+		glow += (warm * threads(near_q, 1.7) * 0.80 + mix(hue, block_outer, 0.55) * threads(deep_q * 1.25, 4.1) * 0.55) * alive * body * play_alpha;
+		glow += mix(strike_color, vec3(1.0), 0.4) * swell * 0.55 * body;
+	}
 	color = color * mix(1.0, veil, play_alpha) + glow;
+	// Shaken glass loses its color, and light escapes along the cracks
+	color = mix(color, vec3(dot(color, vec3(0.3, 0.55, 0.15))) * 0.62, 0.85 * shock);
+	color = mix(color, mix(edge_light * 0.55, mix(wound, vec3(1.0), 0.25) * 1.5, fresh), crack * (0.55 + 0.35 * fresh));
+	color += wound * 0.30 * fresh;
 
 	// Edges carry the light
-	vec3 carried = hue * (0.15 + 0.85 * heard) + strike_color * spark * 1.2 + block_inner * held;
+	vec3 carried = hue * (0.15 + 0.85 * heard) * (1.0 + 0.7 * heat) + strike_color * spark * 1.2 + block_inner * held;
+	carried = mix(carried, wound * 0.9, 0.8 * shock);
 	float thin = pow(clamp(1.0 - abs(dot(n, look)), 0.0, 1.0), 2.0);
 	color += carried * (edge * 0.55 + far_edge * 0.40);
 	color += edge_light * (thin * 0.10 + trapped * 0.05);

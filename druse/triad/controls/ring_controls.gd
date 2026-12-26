@@ -1,6 +1,6 @@
 class_name RingControls
 extends Controls
-## What the hands do with the two circles, whatever the device. `decks`, the hands on Druse's
+## What the hands do with the circles, whatever the device. `decks`, the hands on Druse's
 ## dial, follow along, because the worlds and their lights listen to those.
 
 class Ring:
@@ -22,11 +22,14 @@ class Ring:
 ## Where the lights think the hands are, for each height.
 const WHEELS: Array[float] = [0.15, 0.5, 0.85]
 
+## With a single circle both entries are the same one, so everything that asks for a side gets it.
 var rings: Array[Ring] = [Ring.new(), Ring.new()]
+var single := false
 
 
 func reset(_chart: Chart) -> void:
-	rings = [Ring.new(), Ring.new()]
+	var first := Ring.new()
+	rings = [first, first if single else Ring.new()]
 	follow()
 
 

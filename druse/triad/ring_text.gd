@@ -15,6 +15,13 @@ const RING_KEY_HELP := [
 	["A  D", "turn the bar by a third", "S  W", "move the circle up or down", "F", "catch a bar, hold for a long one"],
 	["J  L", "turn the bar by a third", "K  I", "move the circle up or down", "H", "catch a bar, hold for a long one"],
 ]
+## A single circle takes its orders from both sides, so the hands can share them.
+const RING_SINGLE_HELP := [
+	["Either stick left / right", "turn the bar by a third", "Either stick up / down", "move the circle up or down", "Press a stick (L3, R3), L1 or R1", "catch a bar, hold for a long one"],
+	["Either turntable", "a third of a turn moves the bar by a third", "Either slider", "move the circle up or down", "Either button", "catch a bar, hold for a long one"],
+	["A  D  or  J  L", "turn the bar by a third", "S  W  or  K  I", "move the circle up or down", "F  or  H", "catch a bar, hold for a long one"],
+]
+const CIRCLES: Array[String] = ["One", "Two"]
 const LEFT := -Rings.MENU_AT.x
 const RIGHT := Rings.MENU_AT.x
 
@@ -43,11 +50,12 @@ func _draw_menu() -> void:
 	_label(SERIF, "Triad", _at(0, 0.86), 0.22)
 	_draw_level()
 	_choice("board", "Controller", _key("board"), CONTROLLERS, int(board), -0.34, LEFT)
-	_choice("pace", "Pace", _key("pace"), PACES, pace, 0.38, RIGHT)
-	_button("play", "Play", _key("play"), _at(RIGHT, 0.02))
-	_button("watch", "Watch", _key("watch"), _at(RIGHT, -0.22))
-	var hint := _write(SANS, "%s  How to play" % _key("help"), _at(RIGHT, -0.44), 0.042, Color(colors.glass_text, 0.75))
-	buttons["help"] = Rect2(_at(RIGHT, -0.44) - Vector2(hint * 0.5, _unit * 0.06), Vector2(hint, _unit * 0.09))
+	_choice("decks", "Circles", _key("decks"), CIRCLES, int(both_decks), 0.44, RIGHT)
+	_choice("pace", "Pace", _key("pace"), PACES, pace, 0.20, RIGHT)
+	_button("play", "Play", _key("play"), _at(RIGHT, -0.12))
+	_button("watch", "Watch", _key("watch"), _at(RIGHT, -0.33))
+	var hint := _write(SANS, "%s  How to play" % _key("help"), _at(RIGHT, -0.52), 0.042, Color(colors.glass_text, 0.75))
+	buttons["help"] = Rect2(_at(RIGHT, -0.52) - Vector2(hint * 0.5, _unit * 0.06), Vector2(hint, _unit * 0.09))
 
 
 func _draw_level() -> void:
@@ -80,11 +88,13 @@ func _draw_pause() -> void:
 
 func _draw_help() -> void:
 	var help: Array = (RING_BOARD_HELP if board else RING_PAD_HELP) if has_pad else RING_KEY_HELP
-	for deck in 2:
+	if not both_decks:
+		help = [RING_SINGLE_HELP[(1 if board else 0) if has_pad else 2]]
+	for deck in help.size():
 		var rows: Array = help[deck]
 		var width := _unit * 0.80
 		var row_height := _unit * 0.118
-		var box := Rect2(Vector2(_unit * 0.1 if deck == 0 else size.x - _unit * 0.1 - width, size.y * 0.5 - row_height * 1.5 - _unit * 0.02),
+		var box := Rect2(Vector2((_unit * 0.1 if deck == 0 else size.x - _unit * 0.1 - width) if both_decks else (size.x - width) * 0.5, size.y * 0.5 - row_height * 1.5 - _unit * 0.02),
 			Vector2(width, row_height * 3.0 + _unit * 0.04))
 		draw_rect(box, Color(_behind, 0.90))
 		for i in 3:

@@ -33,20 +33,23 @@ class Move:
 	var to: int
 
 var song: Chart
+## Circles in play. A single one is deck 0, and deck 1 stays empty.
+var decks := 2
 ## Per deck, in order.
 var notes: Array = [[], []]
 var moves: Array[Move] = []
 
 
-static func load_level(id: String, pace: int) -> RingChart:
+static func load_level(id: String, pace: int, single := false) -> RingChart:
 	var music_path := MUSIC + id + ".json"
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(music_path))
 	var music = JSON.parse_string(FileAccess.get_file_as_string(MUSIC + id + ".music.json"))
 	# Druse's own notes stay out; the rest of its chart says what the music does
 	data.paces = [{moves = [], strikes = []}, {moves = [], strikes = []}, {moves = [], strikes = []}]
 	var chart := RingChart.new()
+	chart.decks = 1 if single else 2
 	chart.song = Chart.from_dict(data, pace, music if music is Dictionary else {})
-	var rows: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + id + ".json")).paces[pace]
+	var rows: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + id + ".json"))["single" if single else "paces"][pace]
 	for row: Array in rows.notes:
 		var note := Note.new()
 		note.beat = row[0]

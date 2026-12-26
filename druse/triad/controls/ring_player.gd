@@ -8,6 +8,9 @@ extends RingControls
 ## The board shows up as a DualSense. Left/right is the angle a hand has turned the turntable, once
 ## through the whole range for a full turn, and every third of a turn moves the bar one third. The
 ## board's motor clicks at the same places. Up/down is the slider's position.
+##
+## A single circle listens to both sides alike, so the hands can share the work as they like: on the
+## board one turns either turntable, and the other has a slider and a button.
 
 const PADS: Array[Dictionary] = [
 	{x = JOY_AXIS_LEFT_X, y = JOY_AXIS_LEFT_Y, press = [JOY_BUTTON_LEFT_STICK, JOY_BUTTON_LEFT_SHOULDER]},
@@ -60,14 +63,21 @@ var _slides: Array[PlayerControls.Push] = [PlayerControls.Push.new(), PlayerCont
 var _platters: Array[Platter] = [Platter.new(), Platter.new()]
 ## Presses since the last poll, so a tap between two frames is never lost.
 var _presses: Array[bool] = [false, false]
+## Height at which each of the board's sliders stands. The one that moved last places a single circle.
+var _slots: Array[int] = [RingChart.START_SLOT, RingChart.START_SLOT]
+## The side whose turntable turned last.
+var turning := 0
 
 
-func _init(is_board := false) -> void:
+func _init(is_board := false, is_single := false) -> void:
 	board = is_board
+	single = is_single
 
 
 func reset(chart: Chart) -> void:
 	super(chart)
+	_slots = [RingChart.START_SLOT, RingChart.START_SLOT]
+	turning = 0
 	let_go()
 
 
@@ -95,10 +105,13 @@ func _buttons(i: int) -> Array:
 
 func poll(_beat: float, delta: float) -> void:
 	var pads := Input.get_connected_joypads()
+	for ring in rings:
+		ring.held = false
+		ring.struck = false
 	for i in 2:
 		var ring := rings[i]
 		var keys := Vector2(_key_axis(KEYS[i].turn), _key_axis(KEYS[i].slide))
-		ring.held = Input.is_physical_key_pressed(KEYS[i].press)
+		ring.held = ring.held or Input.is_physical_key_pressed(KEYS[i].press)
 		if not pads.is_empty():
 			ring.held = ring.held or _buttons(i).any(func(button: JoyButton) -> bool: return Input.is_joy_button_pressed(pads[0], button))
 			var stick := Vector2(Input.get_joy_axis(pads[0], PADS[i].x), -Input.get_joy_axis(pads[0], PADS[i].y))
@@ -110,7 +123,7 @@ func poll(_beat: float, delta: float) -> void:
 			_platters[i].let_go()
 		if not board or pads.is_empty():
 			read_stick(i, keys, delta)
-		ring.struck = _presses[i]
+		ring.struck = ring.struck or _presses[i]
 		_presses[i] = false
 	follow()
 
@@ -118,16 +131,23 @@ func poll(_beat: float, delta: float) -> void:
 ## A gamepad's stick, y up. A push moves one step at once and more while it lasts.
 func read_stick(i: int, stick: Vector2, delta: float) -> void:
 	var push := PlayerControls.shape(stick, Vector2(_turns[i].way, _slides[i].way))
-	rings[i].turn(_turns[i].steps(signf(push.x) * TURNS, delta))
+	_turn(i, _turns[i].steps(signf(push.x) * TURNS, delta))
 	rings[i].slide(_slides[i].steps(signf(push.y) * SLIDES, delta))
 
 
 ## The board's turntable and slider as a stick, y up.
 func read_board(i: int, stick: Vector2) -> void:
-	rings[i].turn(_platters[i].steps(stick.x))
+	_turn(i, _platters[i].steps(stick.x))
 	var height := clampf(stick.y * 0.5 + 0.5, 0.0, 1.0) * RingChart.SLOTS
-	if height < rings[i].slot - SLIDER_MARGIN or height > rings[i].slot + 1.0 + SLIDER_MARGIN:
-		rings[i].slot = clampi(floori(height), 0, RingChart.SLOTS - 1)
+	if height < _slots[i] - SLIDER_MARGIN or height > _slots[i] + 1.0 + SLIDER_MARGIN:
+		_slots[i] = clampi(floori(height), 0, RingChart.SLOTS - 1)
+		rings[i].slot = _slots[i]
+
+
+func _turn(i: int, steps: int) -> void:
+	if steps:
+		rings[i].turn(steps)
+		turning = i
 
 
 func _key_axis(pair: Array) -> float:

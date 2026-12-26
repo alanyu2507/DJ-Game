@@ -1,10 +1,10 @@
 extends Node3D
-## Triad: two circles, bars that come in from three sides, and three songs. It is a game of its own
+## Triad: one or two circles, bars that come in from three sides, and three songs. It is a game of its own
 ## that shares its worlds, light, sound and the DJ board with Druse (play/play.gd).
 ##
 ## With the DJ board, M switches or restarts its motors, - and = set their resistance, [ and ] their speed.
 ## Tab shows the frame-rate readout. 1 to 4 fix how large the scene is drawn, 0 is automatic.
-## For stills:  godot --path druse res://triad/triad.tscn -- --shot=out.png --beat=40 [--size=1920x1080] [--menu] [--pace=1] [--level=rockabye]
+## For stills:  godot --path druse res://triad/triad.tscn -- --shot=out.png --beat=40 [--size=1920x1080] [--menu] [--pace=1] [--level=rockabye] [--single]
 ##   (add --off=1 to see what mistakes look like)
 ## For video:   godot --path druse --write-movie out.avi --fixed-fps 30 res://triad/triad.tscn -- --watch --beat=24 --until=72
 
@@ -44,6 +44,7 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS) # stays empty the first time
 	_text.board = settings.get_value("controls", "board", false)
+	_text.both_decks = settings.get_value("play", "both_circles", true)
 	_turntables.use_settings(settings)
 	_turntables.clicks = RingChart.THIRDS
 	if _text.board:
@@ -83,7 +84,7 @@ func _open_level(index: int) -> void:
 
 
 func _load_chart() -> void:
-	_chart = RingChart.load_level(_levels[_level].id, _text.pace)
+	_chart = RingChart.load_level(_levels[_level].id, _text.pace, not _text.both_decks)
 	_text.chart = _chart.song
 	_rings.approach = Rings.APPROACH[_text.pace]
 
@@ -98,7 +99,7 @@ func _fit() -> void:
 func start(watch: bool, from_beat := -INF, off := 0) -> void:
 	_load_chart()
 	_mixer.load_chart(_chart.song)
-	_player = null if watch else RingPlayer.new(_text.board)
+	_player = null if watch else RingPlayer.new(_text.board, not _text.both_decks)
 	var auto := RingAuto.new(_chart)
 	auto.off = off
 	_session = RingSession.new(_chart, auto if watch else _player)
@@ -106,19 +107,21 @@ func start(watch: bool, from_beat := -INF, off := 0) -> void:
 	_session.missed.connect(_on_missed)
 	_session.finished.connect(_on_finished)
 	_session.dropped.connect(_on_dropped)
-	_session.in_place.connect(func(deck: int) -> void: _world.on_line(deck, true))
+	_session.in_place.connect(func(deck: int) -> void: _world.on_line(_side(_session.next_note(deck)), true))
 	_text.session = _session
 	_text.watching = watch
 	_text.paused = false
 	_text.in_menu = false
+	_rings.single = not _text.both_decks
 	_rings.show_game(true)
 	if from_beat > -_chart.song.lead_in:
 		_session.skip_to(from_beat)
+		_rings.assume_streak()
 	_live.begin(_session)
 	_mixer.play(_chart.song.to_seconds(_session.beat))
 	_sharpness.playing = true
 	_turn_platters()
-	_log.note("Triad starts: %s, %s" % [_levels[_level].name, DialText.PACES[_text.pace]])
+	_log.note("Triad starts: %s, %s" % [_levels[_level].name, DialText.PACES[_text.pace] + ("" if _text.both_decks else ", one circle")])
 
 
 func _show_menu() -> void:
@@ -170,33 +173,49 @@ func _turn_platters() -> void:
 
 
 func _on_struck(deck: int, hit: bool) -> void:
-	_mixer.strike(deck, hit, _session.clean)
-	_world.on_strike(deck, hit)
+	var side := deck if not hit else _side(_session.last_hit[deck])
+	_mixer.strike(side, hit, _session.clean)
+	_world.on_strike(side, hit)
 	if not hit:
-		_live.miss_flash[deck] = 1.0
+		_live.miss_flash[side] = 1.0
+		_rings.fumble(deck)
 		return
-	_live.strike_flash[deck] = 1.0
+	_live.strike_flash[side] = 1.0
 	_rings.strike(_session.last_hit[deck], _session.clean)
-	if _player and not _turntables.shake(deck, Turntables.STRIKE):
+	if _player and not _turntables.shake(_turntable(deck), Turntables.STRIKE):
 		_rumble(0.0, 0.5, 0.07)
 
 
 func _on_missed(note: RingChart.Note) -> void:
-	_live.miss_flash[note.deck] = 1.0
-	_world.on_line(note.deck, false)
+	_live.miss_flash[_side(note)] = 1.0
+	_world.on_line(_side(note), false)
+	_rings.miss(note)
+	if _player:
+		_rumble(0.45, 0.0, 0.12)
 
 
 func _on_finished(note: RingChart.Note) -> void:
 	_mixer.arrive()
-	_world.on_arrive(note.deck, "wheel")
+	_world.on_arrive(_side(note), "wheel")
 	_rings.finish(note)
-	if _player and not _turntables.shake(note.deck, Turntables.ARRIVE):
+	if _player and not _turntables.shake(_turntable(note.deck), Turntables.ARRIVE):
 		_rumble(0.35, 0.25, 0.09)
 
 
 func _on_dropped(note: RingChart.Note) -> void:
-	_mixer.strike(note.deck, false, false)
+	_mixer.strike(_side(note), false, false)
 	_on_missed(note)
+
+
+## The side of the world that answers to a bar: its circle's, or with a single circle the one it
+## comes from.
+func _side(note: RingChart.Note) -> int:
+	return note.deck if _chart.decks == 2 else mini(note.third, 1)
+
+
+## The turntable that a circle's player has a hand on.
+func _turntable(deck: int) -> int:
+	return _player.turning if _player and _chart.decks == 1 else deck
 
 
 func _rumble(weak: float, strong: float, seconds: float) -> void:
@@ -215,7 +234,8 @@ func _process(delta: float) -> void:
 		_live.idle(delta)
 	var humming := false
 	for deck in 2:
-		var on := _session != null and not _text.paused and _session.holding[deck] != null
+		var circle := deck if _chart.decks == 2 else 0
+		var on := _session != null and not _text.paused and _session.holding[circle] != null and _turntable(circle) == deck
 		_turntables.hum(deck, on)
 		humming = humming or on
 	if humming and _player and not _text.board:
@@ -257,6 +277,9 @@ func _draw_scene(delta: float) -> void:
 	_stage.follow(_live, _world.night, delta)
 	_stage.pose(_live.clock)
 	_rings.follow(_live, _session, delta)
+	# A miss makes the camera stagger. Hits leave it alone: they come so often that the picture would flicker
+	_stage.camera.translate_object_local(Vector3.RIGHT * sin(_live.clock * 71.0) * 0.018 * _rings.jolt)
+	_stage.camera.rotate_object_local(Vector3.BACK, sin(_live.clock * 53.0) * 0.006 * _rings.jolt)
 	_text.night = _world.night
 	_text.queue_redraw()
 
@@ -305,6 +328,8 @@ func _menu_input(event: InputEvent) -> void:
 		_text.pace = maxi(_text.pace - 1, 0)
 	elif _is(event, JOY_BUTTON_DPAD_DOWN, KEY_DOWN) or _is(event, JOY_BUTTON_B):
 		_text.pace = mini(_text.pace + 1, DialText.PACES.size() - 1)
+	elif _is(event, JOY_BUTTON_LEFT_STICK, KEY_B):
+		_use_circles(not _text.both_decks)
 	elif _is(event, JOY_BUTTON_TOUCHPAD, KEY_C):
 		_use_board(not _text.board)
 	elif _is(event, JOY_BUTTON_INVALID, KEY_ESCAPE):
@@ -324,6 +349,12 @@ func _click(id: String) -> void:
 		"help": _text.show_help = not _text.show_help
 		"pace": _text.pace = int(id.get_slice(" ", 1))
 		"board": _use_board(id.ends_with("1"))
+		"decks": _use_circles(id.ends_with("1"))
+
+
+func _use_circles(both: bool) -> void:
+	_text.both_decks = both
+	_save_settings()
 
 
 func _use_board(board: bool) -> void:
@@ -338,6 +369,7 @@ func _use_board(board: bool) -> void:
 func _save_settings() -> void:
 	var settings := ConfigFile.new()
 	settings.set_value("controls", "board", _text.board)
+	settings.set_value("play", "both_circles", _text.both_decks)
 	_turntables.write_settings(settings)
 	settings.save(SETTINGS)
 
@@ -389,6 +421,8 @@ func _run_arguments() -> void:
 		var pair := arg.trim_prefix("--").split("=")
 		args[pair[0]] = pair[1] if pair.size() > 1 else ""
 	_text.pace = int(args.get("pace", "0"))
+	if args.has("single"):
+		_text.both_decks = false
 	for i in _levels.size():
 		if _levels[i].id == args.get("level", ""):
 			_open_level(i)

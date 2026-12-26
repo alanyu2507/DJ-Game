@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## Every bar comes in where its circle stands by then. One thumb moves one circle, so a circle never
 ## turns and slides at once, nor moves while it is held. On the board one hand turns a circle and
-## works the slider and the button of the other one, so those three never overlap either.
+## works the slider and the button of the other one, so those three never overlap either. A single
+## circle has a hand for its turntable and one for its slider and button.
 
 const _SMALL := 1e-3
 ## Seconds the fastest pace leaves for a third of a turn and for one step up or down.

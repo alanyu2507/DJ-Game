@@ -1,6 +1,6 @@
 class_name RingSession
 extends Session
-## Rules and scoring of the two circles. A bar counts if the button goes down on its beat while
+## Rules and scoring of the circles. A bar counts if the button goes down on its beat while
 ## the circle is at its height and the player's bar is on its side; a long one has to be held
 ## there until its end. The signal `struck` tells of every press.
 
@@ -64,7 +64,7 @@ func fits(note: RingChart.Note) -> bool:
 ## Starts later in the song, as if everything before had been played.
 func skip_to(new_beat: float) -> void:
 	beat = new_beat
-	for deck in 2:
+	for deck in level.decks:
 		while next_note(deck) and next_note(deck).beat < new_beat:
 			states[next_note(deck)] = State.DONE
 			_next[deck] += 1
@@ -73,7 +73,7 @@ func skip_to(new_beat: float) -> void:
 func update(new_beat: float, delta: float) -> void:
 	beat = maxf(new_beat, beat)
 	controls.poll(beat, delta)
-	for deck in 2:
+	for deck in level.decks:
 		_judge_hold(deck, delta)
 		_judge_press(deck, delta)
 		_judge_missed(deck)

@@ -10,8 +10,10 @@ uniform float radius = 0.302;
 uniform float fits = 0.0;
 uniform float spark = 0.0;
 uniform float held = 0.0;
+uniform float wrong = 0.0; // a press or a bar just failed
 uniform vec3 light : source_color = vec3(1.0);
 uniform vec3 spark_light : source_color = vec3(1.0);
+uniform vec3 wound : source_color = vec3(0.9, 0.1, 0.08);
 
 varying float across;
 varying float outward;
@@ -51,5 +53,6 @@ void fragment() {
 	float seam = smoothstep(0.014, 0.008, abs(radial)) * step(0.0, across) * smoothstep(0.030, 0.040, to_end);
 	vec3 glow = light * (0.55 + 0.85 * fits + 0.6 * held);
 	glow = mix(glow, spark_light * 1.7, spark);
+	glow = mix(glow, wound * 1.2, wrong);
 	EMISSION = glow * (slit * 2.0 + seam * 1.9 + 0.12 + 0.15 * spark) + room;
 }

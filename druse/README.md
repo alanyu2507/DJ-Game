@@ -1,6 +1,6 @@
 # Druse
 
-This project holds two games: Druse, and [Triad](#triad) with two circles, described at the end.
+This project holds two games: Druse, and [Triad](#triad) with one or two circles, described at the end.
 
 A rhythm game where you mix two songs through a round glass dial. Each crystal is one
 stem of a song. It is its own Godot 4.8 project because it needs the Forward+ renderer.
@@ -231,7 +231,7 @@ License, included beside them. The songs are listed in `play/levels/audio/LICENS
 # Triad
 
 A second game in the same project, for the same worlds, light and DJ board: `triad/triad.tscn`. It has three
-songs, Rockabye, Cheap Thrills and I'm a Mess, and two circles, one for each hand.
+songs, Rockabye, Cheap Thrills and I'm a Mess, and either two circles, one for each side, or a single one in the middle.
 
 Each circle is cut into thirds, and the player's bar covers one of them. The circle stands at the top, in the middle or at
 the bottom. Bars come in from outside, from the side of one third and towards one of the heights. Be there with
@@ -242,6 +242,12 @@ the circle and with the bar, and press as it lands. A long bar has to be held un
 | Turntable | Turns the bar by a third, right is clockwise | Left stick left / right | Right stick left / right | A D | J L |
 | Slider | Moves the circle up or down | Left stick up / down | Right stick up / down | S W | K I |
 | Button | Catches a bar | Left stick press or L1 | Right stick press or R1 | F | H |
+
+A single circle ("Circles: One" in the menu) listens to the controls of both sides, so one hand can turn a turntable while
+the other has a slider and a button. The slider that moved last places it. It has levels of its own with more bars per circle.
+
+What the player does shows on the glass: bars caught in a row make it glow and draw motes around it, a clean hit bends the
+scenery behind it, and a missed bar cracks it from that side. The cracks close within seconds, faster with every hit.
 
 The knobs only work in the menu, which is otherwise like the one below. In Board mode every third of a turn of the
 turntable moves the bar one third, counted from where the hand took hold, and the motor clicks at the same places

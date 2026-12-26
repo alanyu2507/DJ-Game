@@ -12,14 +12,15 @@ var _next: Array[int] = [0, 0]
 
 func _init(level: RingChart) -> void:
 	_level = level
+	single = level.decks == 1
 
 
 func reset(chart: Chart) -> void:
 	super(chart)
 	_move = 0
 	_next = [0, 0]
-	for ring in rings:
-		ring.turn(off)
+	for deck in _level.decks:
+		rings[deck].turn(off)
 
 
 func poll(beat: float, _delta: float) -> void:
@@ -33,7 +34,7 @@ func poll(beat: float, _delta: float) -> void:
 		else:
 			ring.turn(1 if posmod(move.to + off - ring.third, RingChart.THIRDS) == 1 else -1)
 		_move += 1
-	for i in 2:
+	for i in _level.decks:
 		rings[i].struck = false
 		var own: Array = _level.notes[i]
 		while _next[i] < own.size() and own[_next[i]].beat <= beat:

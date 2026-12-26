@@ -23,6 +23,7 @@ uniform int count = 0;
 uniform vec4 pad = vec4(0.0);
 uniform float locked = 0.0; // the player's bar is there
 uniform float struck = 0.0; // a bar was just caught there
+uniform float wrong = 0.0; // a press or a bar just failed
 uniform vec3 empty = vec3(0.0); // how clearly the empty circle shows at each height
 
 uniform vec3 strike_color : source_color;
@@ -33,6 +34,7 @@ uniform vec3 laser : source_color;
 uniform vec3 laser_loose : source_color;
 uniform vec3 accent : source_color;
 uniform vec3 edge_light : source_color = vec3(1.0);
+uniform vec3 wound : source_color = vec3(0.9, 0.1, 0.08);
 
 varying vec2 p;
 
@@ -83,7 +85,7 @@ void fragment() {
 		float side = beside(q, pad.y);
 		float d = max(side, abs(r - land) - 0.030);
 		if (d < 0.25) {
-			vec3 c = mix(accent, laser, locked);
+			vec3 c = mix(mix(accent, laser, locked), wound, wrong);
 			float frame = fill(abs(d) - mix(0.0032, 0.0056, pad.w), pixel) * pad.z;
 			float body = fill(d, pixel) * pad.z;
 			veil *= 1.0 - max(frame, body * 0.55);
@@ -143,9 +145,13 @@ void fragment() {
 		glow += beam * (exp(-ray * 85.0) * 0.55 + exp(-ray * 24.0) * 0.12) * lane * strength * (1.0 - core);
 
 		// The bar itself, which has to be caught on the beat
-		float d = max(side, abs(r - note.z) - 0.0155);
-		vec3 c = mix(vec3(0.20), strike_color, alive);
-		float bar = fill(d, pixel) * seen;
+		// One that got away breaks into blocks that drift apart and go out one by one
+		float block = floor((mod(atan(q.y, q.x) - note.y + PI, TAU) - PI) * 11.0);
+		float luck = fract(sin(block * 91.7 + note.y * 13.0) * 4375.5);
+		float gone = (1.0 - alive) * (1.0 - clamp(seen / 0.8, 0.0, 1.0));
+		float d = max(side, abs(r - note.z + (luck - 0.3) * gone * 0.16) - 0.0155 * (1.0 - 0.4 * gone));
+		vec3 c = mix(mix(vec3(0.20), wound * 0.7, luck), strike_color, alive);
+		float bar = fill(d, pixel) * mix(step(gone, luck * 0.8 + 0.25) * min(seen * 1.6, 1.0), seen, alive);
 		veil *= 1.0 - bar;
 		glow = mix(glow, (c * 1.7 + 0.25 * alive) * (0.55 + 0.45 * max(close, held)), bar);
 		glow += c * exp(-max(d, 0.0) * 30.0) * (1.0 - bar) * seen * alive * (0.24 + 0.45 * close);
