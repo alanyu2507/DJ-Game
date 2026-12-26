@@ -11,8 +11,8 @@ STM32  <-COMMAND, 100 Hz-  Pico  <--rumble, 0xE0 ------  PC
 
 | Pico | STM32 (Nucleo-L476RG) |
 |---|---|
-| GP0 (UART0 TX) | PA10, D2 |
-| GP1 (UART0 RX) | PA9, D8 |
+| GP16 (UART0 TX) | PA10, D2 |
+| GP17 (UART0 RX) | PA9, D8 |
 | GND | GND |
 
 The Pico is powered by its own USB cable. Don't also connect 5 V or 3.3 V between the boards.
@@ -60,6 +60,8 @@ If the STM32 is silent for 100 ms, the sticks center and every button is release
 
 `PROTOCOL.md` and `src/dj_protocol.*` are copies of the STM32's files. When they change there, copy them
 here again and build.
+
+`PROTOCOL.md` still names GP0 and GP1 as the Pico's pins. This firmware uses GP16 and GP17, set in `src/config.h`.
 
 ## How the game drives the platters
 

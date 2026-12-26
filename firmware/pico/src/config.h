@@ -5,8 +5,8 @@
 namespace config {
 
 // STM32 link, UART0
-constexpr uint32_t LINK_TX_PIN = 0;   // to STM32 PA10 (D2)
-constexpr uint32_t LINK_RX_PIN = 1;   // from STM32 PA9 (D8)
+constexpr uint32_t LINK_TX_PIN = 16;  // to STM32 PA10 (D2)
+constexpr uint32_t LINK_RX_PIN = 17;  // from STM32 PA9 (D8)
 constexpr float STATES_PER_SECOND = 500.0f;
 
 constexpr uint32_t COMMAND_PERIOD_MS = 10;
