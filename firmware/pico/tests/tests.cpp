@@ -125,15 +125,18 @@ void testControls() {
     CHECK(!pad.dpadLeft && !pad.dpadRight && !pad.square && !pad.circle);
     CHECK(!pad.stickPressed[0] && !pad.stickPressed[1]);
 
-    state.slider[0] = 4095;
-    state.slider[1] = 0;
-    state.button[1] = 1;
+    // The left side of the game: left platter, but right slider, knob and button.
+    state.slider[1] = 4095;
+    state.slider[0] = 0;
+    state.button[0] = 1;
+    state.knob[1] = 0;
     state.platter[0].velocity = 1.0f;     // clockwise at 360 degrees/s
     state.platter[1].velocity = -5.0f;
     pad = run(controls, state, 500);
     CHECK(pad.stick[0].y == 0 && pad.stick[1].y == 255);
     CHECK(pad.stick[0].x == 255 && pad.stick[1].x == 0);
     CHECK(!pad.stickPressed[0] && pad.stickPressed[1]);
+    CHECK(pad.dpadLeft && !pad.square);
 
     state.platter[0].velocity = NAN;
     CHECK(run(controls, state, 2).stick[0].x == 128);
@@ -174,9 +177,9 @@ void testHands() {
         state.platter[0].velocity = SPIN * (i > 60 ? i - 60 : 0) / 250;
         moved += run(controls, state, 2).stick[0].x != 128;
     }
-    // Left alone for a minute, with a vibration in the second half.
+    // Left alone for a minute, vibrating all through the second half.
     for (int i = 0; i < 30000; ++i) {
-        hit = i > 15000 ? 0.3f : 0.0f;
+        hit = i <= 15000 ? 0.0f : i % 500 < 65 ? 1.0f : 0.3f;   // a hum with a hard hit every second
         moved += run(controls, state, 2, turning).stick[0].x != 128;
     }
     CHECK(moved == 0);
@@ -213,7 +216,7 @@ void testSliderHolds() {
     auto noisy = [&](int position) {
         return [&state, &random, position](float) {
             const int value = position + static_cast<int>(random() % 121) - 60;
-            state.slider[0] = static_cast<uint16_t>(value < 0 ? 0 : value > 4095 ? 4095 : value);
+            state.slider[1] = static_cast<uint16_t>(value < 0 ? 0 : value > 4095 ? 4095 : value);
         };
     };
     int last = 128;

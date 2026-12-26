@@ -32,6 +32,10 @@ constexpr float HAND_STOP_S = 0.12f;       // over HAND_STOP_S, stays below this
 constexpr float RAMP_SETTLE_S = 0.3f;      // the stick stays centered while a motor changes speed,
 constexpr float RAMP_LIMIT_S = 3.0f;       // and until the platter has caught up, but not longer
 
+// One hand turns a platter while the other works the slider, knob and button of the opposite
+// side: the left turntable goes with the right ones, and the right turntable with the left ones.
+constexpr bool HANDS_CROSSED = true;
+
 // Sliders and knobs, 0-4095. Flip one of these if a control works backwards.
 constexpr bool SLIDER_INVERTED[2] = {false, false};   // {left, right}
 constexpr float SLIDER_START = 40.0f;       // a resting slider has to move this far to count

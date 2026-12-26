@@ -43,13 +43,16 @@ If a slider or knob works backwards, flip it in `src/config.h`.
 
 ## Controls
 
-| Control | Left | Right |
+| Side of the game | Left | Right |
 |---|---|---|
-| Turntable: speed, clockwise = right, full stick = 1 turn/s | Left stick X | Right stick X |
-| Slider: position, top = up | Left stick Y | Right stick Y |
-| Button | L3 | R3 |
-| Knob, low third | D-pad left | Square |
-| Knob, high third | D-pad right | Circle |
+| Turntable: speed, clockwise = right, full stick = 1 turn/s | **Left** turntable: left stick X | **Right** turntable: right stick X |
+| Slider: position, top = up | **Right** slider: left stick Y | **Left** slider: right stick Y |
+| Button | **Right** button: L3 | **Left** button: R3 |
+| Knob, low third | **Right** knob: D-pad left | **Left** knob: Square |
+| Knob, high third | **Right** knob: D-pad right | **Left** knob: Circle |
+
+So one hand turns a platter while the other works the controls across from it. `HANDS_CROSSED` in `src/config.h`
+turns that off.
 
 The turntable sticks rest at exactly the center until a hand pushes a platter. Motor ripple and vibration go
 back and forth and cancel out; a hand keeps pushing one way. Stopping a spinning platter counts after about

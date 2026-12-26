@@ -16,14 +16,16 @@ Import `druse/project.godot` and press F5. `main.tscn` is the earlier look test,
 
 In the menu the left knob changes the level, the right knob the pace, the left button the decks, and the
 right button plays, so a board with only these controls can do everything. Holding both buttons pauses;
-then the right one resumes and the left one leaves. A DualSense can also use Cross to play, Triangle to
+then the right one resumes and the left one leaves. (That is a side of the game; on the board it is the control
+across from it.) A DualSense can also use Cross to play, Triangle to
 watch, Options for help or pause, and Create for background detail. On the keyboard: Enter, T, H, Space, G.
 Tab shows the frame rate.
 
 "Controller" in the menu (touchpad or C, remembered) says how to read the sticks:
 
 - **Gamepad**: the sticks spring back, so a push moves the port or its width one step, and more while it is held.
-- **Board**: a custom board that shows up as a DualSense with the mapping above. Sideways is the turntable's
+- **Board**: a custom board that shows up as a DualSense with the mapping above, where each turntable goes with
+  the slider, knob and button of the opposite side. Sideways is the turntable's
   speed, a full stick being 360 degrees per second and the middle standing still. Half a turn goes from one end
   of the rim to the other. Up / down is the slider's position itself. The knob holds D-pad left or Square for
   low, D-pad right or Circle for high, and nothing for medium.
@@ -40,8 +42,8 @@ mixes are composed freely, and their music keeps following what was composed.
 ### Motorized turntables
 
 In Board mode the game also drives the board's turntables (`play/board/turntables.gd`): they spin while
-someone plays, stop in the pause, the menu and a watched game, and shake under a hit. These keys change
-them, also during a level, and the values are remembered:
+someone plays and stop in the pause, the menu and a watched game. A turntable hums for as long as its port
+cuts both lasers, and a hit shakes it much harder. These keys change them, also during a level, and the values are remembered:
 
 | Key | What it does |
 | --- | --- |

@@ -20,12 +20,15 @@ struct GamepadState {
     bool circle = false;
 };
 
-//             Left side         Right side
+// Game side   Left              Right
 // Platter     left stick X      right stick X     speed a hand adds; clockwise = right
 // Slider      left stick Y      right stick Y     position; bottom = down
 // Button      L3                R3
 // Knob low    D-pad left        Square            held; the middle region holds neither
 // Knob high   D-pad right       Circle
+//
+// The left platter plays the left side. With config::HANDS_CROSSED, the board's right slider,
+// knob and button do too, and its left ones play the right side.
 class Controls {
 public:
     GamepadState map(const dj::StatePayload &state);

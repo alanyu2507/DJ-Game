@@ -11,9 +11,10 @@ const PAD_HELP := [
 	["Left stick left / right", "move the bar to the lasers, one segment at a time", "Left stick up / down", "one segment more or less on both sides", "D-pad left / right", "knob, match the falling lines", "Press left stick (L3)", "strike when the bar is in the box"],
 	["Right stick left / right", "move the bar to the lasers, one segment at a time", "Right stick up / down", "one segment more or less on both sides", "Square / Circle", "knob, match the falling lines", "Press right stick (R3)", "strike when the bar is in the box"],
 ]
+## The board is played with crossed hands: a turntable goes with the controls across from it.
 const BOARD_HELP := [
-	["Left turntable", "move the bar to the lasers, one segment at a time", "Left slider", "one segment more or less on both sides", "Left knob", "knob, match the falling lines", "Left button", "strike when the bar is in the box"],
-	["Right turntable", "move the bar to the lasers, one segment at a time", "Right slider", "one segment more or less on both sides", "Right knob", "knob, match the falling lines", "Right button", "strike when the bar is in the box"],
+	["Left turntable", "move the bar to the lasers, one segment at a time", "Right slider", "one segment more or less on both sides", "Right knob", "knob, match the falling lines", "Right button", "strike when the bar is in the box"],
+	["Right turntable", "move the bar to the lasers, one segment at a time", "Left slider", "one segment more or less on both sides", "Left knob", "knob, match the falling lines", "Left button", "strike when the bar is in the box"],
 ]
 const KEY_HELP := [
 	["A  D", "move the bar to the lasers, one segment at a time", "S  W", "one segment more or less on both sides", "Q  E", "knob, match the falling lines", "F", "strike when the bar is in the box"],
@@ -21,15 +22,15 @@ const KEY_HELP := [
 ]
 ## The menu's keys on a gamepad, on the DJ board and on the keyboard.
 const MENU_KEYS := {
-	level = [["D-pad left", "D-pad right"], ["Left knob", "Left knob"], ["Left", "Right"]],
-	pace = ["Square / Circle", "Right knob", "Up / Down"],
-	decks = ["L3", "Left button", "B"],
-	play = ["Cross", "Right button", "Enter"],
+	level = [["D-pad left", "D-pad right"], ["Right knob", "Right knob"], ["Left", "Right"]],
+	pace = ["Square / Circle", "Left knob", "Up / Down"],
+	decks = ["L3", "Right button", "B"],
+	play = ["Cross", "Left button", "Enter"],
 	watch = ["Triangle", "T", "T"],
 	help = ["Options", "H", "H"],
 	board = ["Touchpad", "C", "C"],
-	resume = ["R3", "Right button", "Space"],
-	leave = ["L3", "Left button", "Backspace"],
+	resume = ["R3", "Left button", "Space"],
+	leave = ["L3", "Right button", "Backspace"],
 }
 
 var camera: Camera3D

@@ -257,7 +257,7 @@ func _test_turntables() -> void:
 	tables.update()
 	var shaken: PackedByteArray = line.sent[-1]
 	_check(shaken[25] == 0 and shaken[45] != 0, "only the platter that hit shakes")
-	_check(is_equal_approx(shaken.decode_float(35), 0.7) and shaken.decode_float(39) == 80.0 and shaken.decode_u16(43) == 70, "how it shakes")
+	_check(is_equal_approx(shaken.decode_float(35), Turntables.STRIKE[0]) and shaken.decode_float(39) == Turntables.STRIKE[1] and shaken.decode_u16(43) == Turntables.STRIKE[2], "how it shakes")
 	tables.stop()
 	_check(line.sent[-1].slice(5) == PackedByteArray(range(59).map(func(_i: int) -> int: return 0)), "stopping is all zeros")
 	var count := line.sent.size()
@@ -274,7 +274,33 @@ func _test_turntables() -> void:
 	_check(not tables.shake(0, Turntables.STRIKE), "an unplugged board leaves it to the gamepad")
 	tables.stop()
 	line.linked = true
+	_test_hum(tables, line)
 	_test_restart(tables, line)
+
+
+## A platter hums while its port cuts the lasers, and a hit stands out from that.
+func _test_hum(tables: Turntables, line: FakeLine) -> void:
+	tables.spin()
+	_run_turntables(tables, Turntables.OFF_MS + 50)
+	line.sent.clear()
+	tables.hum(0, true)
+	_run_turntables(tables, 600)
+	var started := {}
+	for bytes in line.sent:
+		started[bytes[25]] = true
+	_check(started.size() == 3, "a hum is renewed before it ends")
+	_check(line.sent.all(func(bytes: PackedByteArray) -> bool: return is_equal_approx(bytes.decode_float(15), Turntables.HUM[0]) and bytes.decode_u16(23) == Turntables.HUM_MS), "and never gets weaker")
+	_check(line.sent[-1].decode_float(35) == 0.0, "the other platter keeps still")
+	tables.shake(0, Turntables.STRIKE)
+	_run_turntables(tables, Turntables.STRIKE[2] - 40)
+	_check(is_equal_approx(line.sent[-1].decode_float(15), Turntables.STRIKE[0]), "a hit interrupts it")
+	_check(Turntables.STRIKE[0] > Turntables.HUM[0] * 2.0, "and is much harder")
+	_run_turntables(tables, 100)
+	_check(is_equal_approx(line.sent[-1].decode_float(15), Turntables.HUM[0]), "then it goes on")
+	tables.hum(0, false)
+	_run_turntables(tables, 40)
+	_check(line.sent[-1].decode_float(15) == 0.0, "it stops with the lasers")
+	tables.stop()
 
 
 ## Motors that stopped by themselves wait for the player.

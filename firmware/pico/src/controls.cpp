@@ -29,10 +29,11 @@ GamepadState Controls::map(const dj::StatePayload &state) {
     read(state);
     GamepadState pad;
     for (int side = 0; side < 2; ++side) {
+        const int other = config::HANDS_CROSSED ? 1 - side : side;   // where this side's slider, knob and button are
         pad.stick[side].x = speedToStick(hand_[side].speed());
-        pad.stick[side].y = sliderToStick(slider_[side].value());
-        pad.stickPressed[side] = state.button[side] != 0;
-        region_[side] = knobRegion(readAdc(state.knob[side], config::KNOB_INVERTED[side]), region_[side]);
+        pad.stick[side].y = sliderToStick(slider_[other].value());
+        pad.stickPressed[side] = state.button[other] != 0;
+        region_[side] = knobRegion(readAdc(state.knob[other], config::KNOB_INVERTED[other]), region_[side]);
     }
     pad.dpadLeft = region_[0] == Region::Low;
     pad.dpadRight = region_[0] == Region::High;

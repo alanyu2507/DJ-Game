@@ -203,6 +203,8 @@ func _process(delta: float) -> void:
 		_advance(delta)
 	elif not _session:
 		_live.idle(delta)
+	for deck in 2:
+		_turntables.hum(deck, _session != null and _session.scored[deck] and _dial.is_cutting(deck))
 	_turntables.update()
 	_text.stopped = _turntables.stopped()
 	_draw_scene(delta)

@@ -33,7 +33,7 @@ public:
 
         pc_protocol::Request request;
         std::memcpy(&request, report.data() + 1, sizeof request);
-        const bool wanted = request.platters.flags & COMMAND_ENABLE_MOTORS;
+        const bool wanted = request.platters.flags & dj::COMMAND_ENABLE_MOTORS;
         if (wanted != wanted_) {
             if (wanted && now - changed_at_ >= std::chrono::milliseconds(50)) running_[0] = running_[1] = true;
             if (!wanted) running_[0] = running_[1] = false;
@@ -53,7 +53,8 @@ public:
         status.version = pc_protocol::VERSION;
         status.flags = pc_protocol::STM32_ALIVE;
         for (int side = 0; side < 2; ++side) {
-            status.platterFlags[side] = PLATTER_ONLINE | (running_[side] ? PLATTER_MOTOR_ON : PLATTER_NEEDS_RESTART);
+            status.platterFlags[side] =
+                dj::PLATTER_ONLINE | (running_[side] ? dj::PLATTER_MOTOR_ON : dj::PLATTER_NEEDS_RESTART);
         }
         status.errors[0] = wanted_ && !running_[0] ? 0x40 : 0;
         HidReport report{report_id};

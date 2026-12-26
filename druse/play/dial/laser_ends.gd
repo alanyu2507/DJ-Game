@@ -129,6 +129,11 @@ func follow(port: Vector2, want: Vector2, running: bool, shown: float, delta: fl
 	_move_sparks(delta)
 
 
+## Both ends stand on their lasers right now.
+func is_cutting() -> bool:
+	return _on[0] and _on[1]
+
+
 ## Both lasers are cut on the beat.
 func shear(port: Vector2) -> void:
 	if burst > 0.9: # a turn and a new width that end together

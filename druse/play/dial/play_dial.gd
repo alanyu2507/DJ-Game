@@ -134,6 +134,11 @@ func shear(deck: int, session: Session) -> void:
 		_ends[deck].shear(want)
 
 
+## Is this port cutting both of its lasers right now?
+func is_cutting(deck: int) -> bool:
+	return _ends[deck].is_cutting()
+
+
 ## Point on the dial for a rim position and radius.
 static func on_rim(deck: int, at: float, radius: float) -> Vector2:
 	var angle := deg_to_rad(PlayerControls.RIM_FROM + PlayerControls.RIM_SPAN * at)

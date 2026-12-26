@@ -14,9 +14,14 @@ const MAX_SPEED := 1.0
 const RESISTANCE := 0.0
 const RESISTANCE_STEP := 0.05
 
-## [strength 0 to 1, hertz from 10 to 200, milliseconds]
-const STRIKE := [0.7, 80.0, 70]
-const ARRIVE := [0.4, 50.0, 90]
+## [strength 0 to 1, hertz from 10 to 200, milliseconds]. 1 is all that the STM32 allows.
+const STRIKE := [1.0, 60.0, 130]
+const ARRIVE := [0.5, 50.0, 90]
+## While the port cuts the lasers: [strength, hertz]. Far below a strike, so that one stands out.
+const HUM := [0.3, 90.0]
+## The STM32 only knows vibrations that end, so a hum is a chain of them that overlap.
+const HUM_MS := 500
+const HUM_RENEW_MS := 250
 
 ## The Pico stops the motors after 80 ms without a message, so a game that hangs can't leave
 ## them running. Never repeat messages from anywhere but update().
@@ -48,6 +53,10 @@ var _updated_at := 0
 var _sent_at := -SEND_EVERY_MS
 var _vibration := randi_range(1, 255)
 var _platters: Array[BoardMessage.Platter] = [BoardMessage.Platter.new(), BoardMessage.Platter.new()]
+## Per platter: should it hum, since when does it (-1 if it doesn't), and until when a shake lasts.
+var _hum_wanted: Array[bool] = [false, false]
+var _hum_since: Array[int] = [-1, -1]
+var _shake_until: Array[int] = [0, 0]
 
 
 ## Looks for the board from now on. `line` replaces the USB connection in tests.
@@ -77,8 +86,10 @@ func spin() -> void:
 
 func stop() -> void:
 	if _state in [State.STARTING, State.RUNNING]:
-		for platter in _platters:
-			platter.strength = 0.0
+		for deck in 2:
+			_platters[deck].strength = 0.0
+			_hum_since[deck] = -1
+			_shake_until[deck] = 0
 		_line.send(BoardMessage.pack(false, _platters))
 	_enter(State.STILL)
 
@@ -108,13 +119,15 @@ func stopped() -> Array[bool]:
 func shake(deck: int, feel: Array) -> bool:
 	if _state != State.RUNNING or not is_linked():
 		return false
-	_vibration = _vibration % 255 + 1
-	var platter := _platters[deck]
-	platter.strength = feel[0]
-	platter.hertz = feel[1]
-	platter.milliseconds = feel[2]
-	platter.vibration = _vibration
+	_vibrate(deck, feel[0], feel[1], feel[2])
+	_shake_until[deck] = Time.get_ticks_msec() + int(feel[2])
+	_hum_since[deck] = -1
 	return true
+
+
+## Whether a platter should hum from now on. A shake interrupts the hum, which then goes on.
+func hum(deck: int, on: bool) -> void:
+	_hum_wanted[deck] = on
 
 
 ## Call every frame.
@@ -135,9 +148,11 @@ func update() -> void:
 	if now - _sent_at < SEND_EVERY_MS:
 		return
 	_sent_at = now
-	for platter in _platters:
-		platter.speed = speed
-		platter.resistance = resistance
+	for deck in 2:
+		_platters[deck].speed = speed
+		_platters[deck].resistance = resistance
+		if _state == State.RUNNING:
+			_keep_humming(deck, now)
 	_line.send(BoardMessage.pack(_state == State.RUNNING, _platters))
 
 
@@ -168,6 +183,27 @@ func describe() -> String:
 	if _state == State.RUNNING and is_linked():
 		words += "\n" + _status().describe()
 	return words
+
+
+func _keep_humming(deck: int, now: int) -> void:
+	if now < _shake_until[deck]:
+		return
+	if not _hum_wanted[deck]:
+		if _hum_since[deck] >= 0:
+			_platters[deck].strength = 0.0 # fades it out at once
+		_hum_since[deck] = -1
+	elif _hum_since[deck] < 0 or now - _hum_since[deck] >= HUM_RENEW_MS:
+		_vibrate(deck, HUM[0], HUM[1], HUM_MS)
+		_hum_since[deck] = now
+
+
+func _vibrate(deck: int, strength: float, hertz: float, milliseconds: int) -> void:
+	_vibration = _vibration % 255 + 1
+	var platter := _platters[deck]
+	platter.strength = strength
+	platter.hertz = hertz
+	platter.milliseconds = milliseconds
+	platter.vibration = _vibration
 
 
 func _status() -> BoardStatus:
