@@ -1,0 +1,7 @@
+*.o
+*.os
+*.obj
+*.a
+.sconsign*
+*.pyc
+*.linux.*

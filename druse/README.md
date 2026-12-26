@@ -28,6 +28,24 @@ Tab shows the frame rate.
   position itself, bottom closed and top open. The knob holds D-pad left or Square for low, D-pad right or
   Circle for high, and nothing for medium.
 
+### Motorized turntables
+
+In Board mode the game also drives the board's turntables (`play/board/turntables.gd`): they spin while
+someone plays, stop in the pause, the menu and a watched game, and shake under a hit. These keys change
+them, also during a level, and the values are remembered:
+
+| Key | What it does |
+| --- | --- |
+| M | Motors on or off |
+| - and = | Resistance |
+| [ and ] | Speed |
+
+A DualSense has no command for this, so the game sends the board feature report 0xE0
+(`play/board/board_message.gd`, and `firmware/pico/README.md` for the other end). It goes through a small
+Windows library, `play/board/native/`; its `SConstruct` says how to rebuild it. Godot reports the library as
+missing on other systems, which is harmless: hits then rumble as on any gamepad. The library must stay
+next to `Druse.exe`.
+
 The scene is drawn larger than the window when the graphics card has time to spare, then
 shrunk (`stage/sharpness.gd`). Keys 1 to 4 fix that at 1x, 1.25x, 1.5x or 2x; 0 is automatic.
 
@@ -148,6 +166,7 @@ level and measure it, see `tests/check_flashes.py`.
 
 - `play/`: the game. `world.gd`, `live.gd`, `palette.gd` are what a level's world builds on. `chart/` level data and rules, `controls/` input (a new controller is a new
   subclass of `Controls`), `sound/` the music and hit sounds, `dial/` the glass you play on, `session.gd` scoring.
+- `play/board/`: the motorized turntables of the DJ board.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
 - `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
 - `worlds/ink/`: ink hands and wings on white paper. The pipeline is described at the top of `ink_world.gd`.

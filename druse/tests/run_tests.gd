@@ -204,6 +204,62 @@ func _test_controls() -> void:
 	_check(controls.decks[0].knob == 2 and not controls.decks[1].struck, "a press counts once")
 	_test_stick()
 	_test_board()
+	_test_turntables()
+
+
+class FakeLine extends RefCounted:
+	var linked := true
+	var sent: Array[PackedByteArray] = []
+	func send(bytes: PackedByteArray) -> void: sent.append(bytes)
+	func is_linked() -> bool: return linked
+
+
+## The bytes are the ones the Pico's firmware expects, see firmware/pico/src/pc_protocol.h.
+func _test_turntables() -> void:
+	if OS.get_name() == "Windows":
+		_check(ClassDB.class_exists("BoardHid"), "the USB line to the board loads")
+		var real := Turntables.new()
+		real.connect_board()
+		OS.delay_msec(200)
+		_check(not real.is_linked(), "it looks for a board and finds none")
+		real.disconnect_board()
+	var tables := Turntables.new()
+	tables.spin()
+	tables.update()
+	_check(not tables.shake(0, Turntables.STRIKE), "no board, so the gamepad rumbles")
+	var line := FakeLine.new()
+	tables.connect_board(line)
+	tables.speed = 0.5
+	tables.resistance = 0.25
+	tables.update()
+	_check(line.sent.is_empty(), "nothing is sent before a level starts")
+	tables.spin()
+	tables.update()
+	_check(line.sent.size() == 1 and line.sent[0].size() == 64, "a spinning board gets messages")
+	_check(line.sent[0].hex_encode().begins_with("e0444a010102010000003f0000803e" + "0000000000000000"), "header, motors on, left platter")
+	_check(line.sent[0].decode_float(27) == 0.5 and line.sent[0][26] == 1, "right platter")
+	tables.update()
+	_check(line.sent.size() == 1, "messages are spaced out")
+	OS.delay_msec(Turntables.SEND_EVERY_MS)
+	_check(tables.shake(1, Turntables.STRIKE), "a board shakes its platter")
+	tables.update()
+	var shaken: PackedByteArray = line.sent[-1]
+	_check(shaken[25] == 0 and shaken[45] != 0, "only the platter that hit shakes")
+	_check(is_equal_approx(shaken.decode_float(35), 0.7) and shaken.decode_float(39) == 80.0 and shaken.decode_u16(43) == 70, "how it shakes")
+	tables.stop()
+	_check(line.sent[-1].slice(5) == PackedByteArray(range(59).map(func(_i: int) -> int: return 0)), "stopping is all zeros")
+	var count := line.sent.size()
+	OS.delay_msec(Turntables.SEND_EVERY_MS)
+	tables.update()
+	_check(line.sent.size() == count, "a stopped board is left alone")
+	tables.motors = false
+	tables.spin()
+	tables.update()
+	_check(line.sent.size() == count and not tables.shake(0, Turntables.STRIKE), "motors can be switched off")
+	tables.motors = true
+	line.linked = false
+	tables.spin()
+	_check(not tables.shake(0, Turntables.STRIKE), "an unplugged board leaves it to the gamepad")
 
 
 ## A thumbstick springs back, so what it set must stay.

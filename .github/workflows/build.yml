@@ -42,6 +42,24 @@ jobs:
       - name: Test
         run: '"$RUNNER_TEMP/godot" --headless --path druse -s tests/run_tests.gd'
 
+  # The line to the DJ board is a Windows library, so only Windows can load it.
+  druse-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot
+        run: |
+          curl -fsSL -o godot.zip "$GODOT/Godot_v4.8-stable_win64.exe.zip"
+          unzip -q godot.zip -d godot
+          rm godot.zip
+      - name: Import
+        run: godot/Godot_v4.8-stable_win64_console.exe --headless --path druse --import
+      - name: Test
+        run: godot/Godot_v4.8-stable_win64_console.exe --headless --path druse -s tests/run_tests.gd
+
   windows:
     runs-on: ubuntu-latest
     steps:
