@@ -38,11 +38,11 @@ WORDS = {"bass": "bass", "drums": "drums", "chords": "chords", "air": "voice"}
 
 # Per pace. apart: least beats between two strikes of a hand. between: the same for one hand
 # after the other. fine: places per beat strikes may use. notes: strikes per bar and hand in a full
-# section. rest: beats free of strikes next to a hand's own move. reach: the least a wheel turns.
+# section. rest: beats free of strikes next to a hand's own move. reach: the least a wheel turns, in segments.
 PACES = [
-    dict(apart=1.0, between=1.0, fine=1, notes=1.5, rest=0.5, reach=0.25, enter=3.0),
-    dict(apart=0.5, between=0.5, fine=2, notes=1.5, rest=0.5, reach=0.25, enter=2.0),
-    dict(apart=0.5, between=0.25, fine=4, notes=2.5, rest=0.25, reach=0.25, enter=1.5),
+    dict(apart=1.0, between=1.0, fine=1, notes=1.5, rest=0.5, reach=1, enter=3.0),
+    dict(apart=0.5, between=0.5, fine=2, notes=1.5, rest=0.5, reach=1, enter=2.0),
+    dict(apart=0.5, between=0.25, fine=4, notes=2.5, rest=0.25, reach=2, enter=1.5),
 ]
 
 # The challenge comes from figures, which mix the movements of both hands:
@@ -71,9 +71,13 @@ FIGURES = [
         [(2, "scissor", 1.25), (4, "counter", 1.25), ([5, 5.5, 6], "widths", 0.4), (6, "resize back", 1.25)],
     ],
 ]
-# Ports sit on equal segments and grow by one on both sides, see play/chart/segments.gd
+# Ports cover whole segments, counted from the lowest one, and grow at the top, see play/chart/segments.gd
 SEGMENTS = [4, 6, 8]
-WIDEST = 0.85
+WIDEST = 0.75
+# How far a hand turns in one move, see play/chart/chart.gd
+TURN_TIME = 0.2
+TURN_MOST = 4
+START_WIDTH = 0.25
 SIDES = ["left", "right"]
 
 
@@ -144,18 +148,6 @@ class Song:
         return float(np.mean([self.loud[stem][part].mean() / 99 for stem in ("drums", "bass", VOICE)])) if end > start else 0.0
 
 
-def middle(segment, count):
-    return round((segment + 0.5) / count, 4)
-
-
-def nearest(place, count):
-    return middle(min(int(place * count + 1e-6), count - 1), count)
-
-
-def widths(count):
-    return [round((2 * i + 1) / count, 4) for i in range(count // 2) if (2 * i + 1) / count < WIDEST]
-
-
 def section_at(sections, beat):
     return [s for s in sections if s["bar"] * 4 <= beat][-1]
 
@@ -167,33 +159,46 @@ def section_end(sections, section, length):
 
 class Hand:
     def __init__(self, deck, stem, count):
-        self.deck = deck
-        self.wheel, self.slider, self.knob = nearest(CENTER[stem], count), widths(count)[0], 1
+        self.deck, self.count = deck, count
+        # Rounded like in play/chart/segments.gd
+        self.size = int(START_WIDTH * count + 0.5)  # in segments
+        self.low = max(int(CENTER[stem] * count - self.size / 2 + 0.5), 0)  # the lowest one
+        self.knob = 1
         self.busy = 0.0  # until this beat
-        self.been = [self.wheel]  # places of the wheel, the latest last
-        self.sizes = [self.slider]
+        self.been = [self.low]  # the latest last
+        self.sizes = [self.size]
         self.moves, self.parts = [], [(0, stem)]  # parts: (from beat, stem that the hand strikes)
 
     def move(self, control, to, end, takes, cue):
-        self.moves.append(dict(bar=end / 4, takes=takes / 4, deck=self.deck, control=control, to=to, cue=cue))
-        setattr(self, control, to)
+        """`to`: the lowest segment for the wheel, a number of segments for the slider."""
         if control == "wheel":
+            self.low = to
             self.been.append(to)
-        if control == "slider":
+        elif control == "slider":
+            self.size, self.low = to, self.low_for(to)
             self.sizes.append(to)
+        else:
+            self.knob = to
+        # A level tells the port's middle and width as shares of the rim
+        value = dict(wheel=(self.low + self.size / 2) / self.count, slider=self.size / self.count, knob=to)[control]
+        self.moves.append(dict(bar=end / 4, takes=takes / 4, deck=self.deck, control=control, to=round(value, 4), cue=cue))
         self.busy = end
         if control != "knob":
             self.parts.append((end, self.stem()))
 
+    def low_for(self, size):
+        """A port at the very top moves down to grow."""
+        return min(self.low, self.count - size)
+
     def stem(self):
         """The part under the hand: the one the port covers most, the drums and voice first."""
-        cover = covered(self.wheel, self.slider)
+        cover = covered(self.low, self.size, self.count)
         return max(("drums", VOICE, "chords", "bass"), key=lambda stem: round(cover[stem], 3))
 
 
-def covered(wheel, slider):
+def covered(low, size, count):
     """How much of each part a port is open onto."""
-    low, high = max(wheel - slider / 2, 0), min(wheel + slider / 2, 1)
+    low, high = low / count, (low + size) / count
     return {stem: max(min(high, (i + 1) * 0.25) - max(low, i * 0.25), 0) for i, stem in enumerate(STEMS)}
 
 
@@ -215,6 +220,7 @@ class Writer:
                 continue
             if start > 0:
                 self.figure("counter", start, self.rules["enter"], 0, section, section["name"])
+                self.leave_silence(start, section)
             for i, begin in enumerate(range(start, end, phrase)):
                 rows = FIGURES[self.pace][count % len(FIGURES[self.pace])]
                 if section.get("notes", 1.0) < 0.75 and self.pace > 0 and i % 2:
@@ -240,10 +246,10 @@ class Writer:
         start = at - takes
         if one.busy > start + 1e-6 or (kind not in ("turn", "resize") and other.busy > start + 1e-6):
             return
-        until = min(at + 8, section_end(self.sections, section, self.song.beats))
+        until = min(at + 16, section_end(self.sections, section, self.song.beats))
         if kind == "counter":
-            pairs = [(a, b) for a in self.turns(one, at, until) for b in self.turns(other, at, until)
-                     if (a - one.wheel) * (b - other.wheel) < 0]
+            pairs = [(a, b) for a in self.turns(one, at, takes, until) for b in self.turns(other, at, takes, until)
+                     if (a - one.low) * (b - other.low) < 0]
             if pairs:
                 a, b = max(pairs, key=lambda pair: self.worth(one, pair[0], section) + self.worth(other, pair[1], section))
                 words = cue + "turn both, opposite ways" if cue else "Turn both, opposite ways"
@@ -256,7 +262,7 @@ class Writer:
             self.turn(one, at, takes, until, section, words)
             self.resize(other, at, takes, until, words)
         elif kind == "scissor":
-            wide, tight = (one, other) if one.slider <= other.slider else (other, one)
+            wide, tight = (one, other) if one.size <= other.size else (other, one)
             self.resize(wide, at, takes, until, "Open one, close the other", 1)
             self.resize(tight, at, takes, until, "Open one, close the other", -1)
         elif kind == "turn":
@@ -264,38 +270,49 @@ class Writer:
         elif kind == "resize":
             self.resize(one, at, takes, until, f"Resize {SIDES[one.deck]}")
 
-    def fits(self, wheel, slider, at, until):
+    def leave_silence(self, at, section):
+        """A hand that did not move into a new section can't stay on a part that ends there."""
+        until = min(at + 16, section_end(self.sections, section, self.song.beats))
+        for hand in self.hands:
+            if hand.busy < at - self.rules["enter"] + 1e-6 and not self.fits(hand.low, hand.size, at, until):
+                words = f"{section['name']}: turn {SIDES[hand.deck]}"
+                self.turn(hand, at, self.rules["enter"], until, section, words)
+
+    def fits(self, low, size, at, until):
         """A port may not open onto a part that is silent in the song."""
-        return all(cover < 0.6 / self.count or self.song.alive(stem, at, until) for stem, cover in covered(wheel, slider).items())
+        return all(cover < 0.6 / self.count or self.song.alive(stem, at, until) for stem, cover in covered(low, size, self.count).items())
 
-    def turns(self, hand, at, until):
-        return [p for p in (middle(i, self.count) for i in range(self.count)) if abs(p - hand.wheel) >= self.rules["reach"] - 0.01 and self.fits(p, hand.slider, at, until)]
+    def turns(self, hand, at, takes, until):
+        """Lowest segments the hand can reach in this time and that are a real turn away."""
+        most = min(int(takes * self.song.beat / RATE / TURN_TIME), TURN_MOST)
+        least = min(self.rules["reach"], most)
+        return [low for low in range(self.count - hand.size + 1)
+                if least <= abs(low - hand.low) <= most and self.fits(low, hand.size, at, until)]
 
-    def worth(self, hand, place, section):
+    def worth(self, hand, low, section):
         """Better if it points at a part this hand follows in this section, and if it is a real turn."""
-        cover = covered(place, hand.slider)
+        cover = covered(low, hand.size, self.count)
         parts = section["hands"][hand.deck]
-        far = abs(place - hand.wheel)
-        stale = 0.5 * hand.been[-4:].count(place)  # going back and forth between two places gets dull
-        home = 0.6 if any(abs(place - center) < 0.51 / self.count for center in CENTER.values()) else 0
-        return 2 * sum(cover[part] for part in parts) / 0.25 / len(parts) + home + (far if self.pace else -far) - stale - self.cut(place, hand.slider)
-
-    def cut(self, wheel, slider):
-        """How much of a port hangs over the end of the rim, in segments. Growing evenly is easier to read."""
-        return max(slider / 2 - wheel, wheel + slider / 2 - 1, 0) * self.count
+        far = abs(low - hand.low) / self.count
+        stale = 0.5 * hand.been[-4:].count(low)  # going back and forth between two places gets dull
+        home = 0.6 if any(low <= center * self.count <= low + hand.size for center in CENTER.values()) else 0
+        return 2 * sum(cover[part] for part in parts) / 0.25 / len(parts) + home + (far if self.pace else -far) - stale
 
     def turn(self, hand, at, takes, until, section, cue):
-        places = self.turns(hand, at, until)
+        places = self.turns(hand, at, takes, until)
         if places:
-            hand.move("wheel", max(places, key=lambda place: self.worth(hand, place, section)), at, takes, cue)
+            hand.move("wheel", max(places, key=lambda low: self.worth(hand, low, section)), at, takes, cue)
 
     def resize(self, hand, at, takes, until, cue, way=0):
-        sizes = [w for w in widths(self.count) if abs(w - hand.slider) > 0.01 and self.fits(hand.wheel, w, at, until)
-                 and (way == 0 or (w - hand.slider) * way > 0)]
+        sizes = [size for size in range(1, int(self.count * WIDEST) + 1) if size != hand.size
+                 and self.fits(hand.low_for(size), size, at, until) and (size - hand.size) * way >= 0]
+        if self.song.beats > until >= at and until - at <= 4:  # a wide port could not turn far enough into the next section
+            sizes = [size for size in sizes if size <= self.count // 2]
         if sizes:
-            # Far, so the change is easy to see, but not always between the same two widths
-            hand.move("slider", max(sizes, key=lambda w: min(abs(w - hand.slider), 0.4) - 0.15 * hand.sizes[-3:].count(w)
-                                    - 0.3 * self.cut(hand.wheel, w)), at, takes, cue)
+            # Far, so the change is easy to see, but not always between the same two widths, and
+            # with some room left to turn
+            hand.move("slider", max(sizes, key=lambda size: min(abs(size - hand.size) / self.count, 0.4) - 0.15 * hand.sizes[-3:].count(size)
+                                    - 0.25 * max(size / self.count - 0.5, 0)), at, takes, cue)
 
     def width(self, hand, at, takes):
         if hand.busy > at - takes + 1e-6:
@@ -396,7 +413,7 @@ def main():
                  track=f"res://play/levels/songs/{name}.ogg", stem_names=["Bass", "Drums", "Chords", "Voice"],
                  holds=sheet.get("holds", []),
                  drops=[s["bar"] * 4 for s in sections if s.get("drop")],
-                 decks=[dict(info, start=dict(wheel=CENTER[sections[0]["hands"][deck][0]], slider=0.25, knob=1)) for deck in (0, 1)],
+                 decks=[dict(info, start=dict(wheel=CENTER[sections[0]["hands"][deck][0]], slider=START_WIDTH, knob=1)) for deck in (0, 1)],
                  paces=paces)
     text = json.dumps(chart, indent=1)
     (ROOT / f"play/levels/{name}.json").write_text(compact(text) + "\n")

@@ -140,6 +140,8 @@ func _set_paused(paused: bool) -> void:
 	_text.paused = paused
 	_live.paused = paused
 	_mixer.set_paused(paused)
+	if _player:
+		_player.let_go()
 	_turn_platters()
 
 

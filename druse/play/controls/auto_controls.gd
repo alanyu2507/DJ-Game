@@ -22,13 +22,13 @@ func _init(chart: Chart, as_composed := false) -> void:
 
 func poll(beat: float, _delta: float) -> void:
 	for i in 2:
-		var wheel := _chart.target(i, "wheel", beat, composed) + off
-		var slider := _chart.target(i, "slider", beat, composed)
-		if not composed:
-			wheel = Segments.snap("wheel", wheel, _chart.segments)
-			slider = Segments.width(Segments.growth(slider, _chart.segments), _chart.segments)
-		decks[i].wheel = wheel
-		decks[i].slider = slider
+		if composed:
+			decks[i].wheel = _chart.composed(i, "wheel", beat)
+			decks[i].slider = _chart.composed(i, "slider", beat)
+		else:
+			var count := _chart.segments
+			decks[i].show(Segments.Port.new(count, roundi((_chart.target(i, "wheel", beat) + off) * count),
+				roundi(_chart.target(i, "slider", beat) * count)))
 		decks[i].knob = _chart.knob_at(i, beat + KNOB_LEAD)
 		decks[i].struck = false
 	for strike in _chart.strikes:

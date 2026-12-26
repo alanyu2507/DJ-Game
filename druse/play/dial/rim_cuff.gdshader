@@ -9,7 +9,6 @@ uniform vec2 port = vec2(0.0); // from, to along the rim
 uniform float fits = 1.0;
 uniform float grow = 1.0; // thicker than the sleeve, for its two ends
 uniform float segments = 8.0; // equal parts of the rim, see play/chart/segments.gd
-uniform float middle = -1.0; // the part the wheel holds; the rest of the port grew around it
 uniform float power = 0.0; // how loud the deck is heard
 uniform float spark = 0.0;
 uniform vec3 light : source_color = vec3(1.0);
@@ -57,12 +56,11 @@ void fragment() {
 	float seam = smoothstep(0.007, 0.003, abs(radial + 0.017)) * step(0.0, across);
 	vec3 glow = mix(light * (0.35 + 1.4 * power) * fits, spark_light * 1.6, spark);
 	if (grow < 1.01) {
-		// A groove at every edge between segments, and the middle one shines brighter
+		// A groove at every edge between segments
 		float edge = abs(fract(along_rim * segments + 0.5) - 0.5) / segments * RIM_SPAN;
 		float inner = step(0.02, min(along_rim - port.x, port.y - along_rim));
 		float groove = smoothstep(0.013, 0.007, edge) * inner;
-		float held = smoothstep(0.52, 0.46, abs(along_rim - middle) * segments);
-		glow *= mix(0.55, 1.5, held) * (1.0 - groove);
+		glow *= (1.0 - groove);
 		ALBEDO *= 1.0 - 0.85 * groove;
 		room *= 1.0 - 0.85 * groove;
 	}

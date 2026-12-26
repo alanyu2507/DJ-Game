@@ -8,17 +8,17 @@ const PACES: Array[String] = ["Slow", "Club", "Peak"]
 const DECKS: Array[String] = ["Left only", "Both"]
 const CONTROLLERS: Array[String] = ["Gamepad", "Board"]
 const PAD_HELP := [
-	["Left stick left / right", "move the bar to the lasers, one segment at a time", "Left stick up / down", "one segment more or less on both sides", "D-pad left / right", "knob, match the falling lines", "Press left stick (L3)", "strike when the bar is in the box"],
-	["Right stick left / right", "move the bar to the lasers, one segment at a time", "Right stick up / down", "one segment more or less on both sides", "Square / Circle", "knob, match the falling lines", "Press right stick (R3)", "strike when the bar is in the box"],
+	["Left stick left / right", "move the bar to the lasers, one segment at a time", "Left stick up / down", "make the bar one segment wider or narrower", "D-pad left / right", "knob, match the falling lines", "Press left stick (L3)", "strike when the bar is in the box"],
+	["Right stick left / right", "move the bar to the lasers, one segment at a time", "Right stick up / down", "make the bar one segment wider or narrower", "Square / Circle", "knob, match the falling lines", "Press right stick (R3)", "strike when the bar is in the box"],
 ]
 ## The board is played with crossed hands: a turntable goes with the controls across from it.
 const BOARD_HELP := [
-	["Left turntable", "move the bar to the lasers, one segment at a time", "Right slider", "one segment more or less on both sides", "Right knob", "knob, match the falling lines", "Right button", "strike when the bar is in the box"],
-	["Right turntable", "move the bar to the lasers, one segment at a time", "Left slider", "one segment more or less on both sides", "Left knob", "knob, match the falling lines", "Left button", "strike when the bar is in the box"],
+	["Left turntable", "hold and turn: the bar moves one segment per eighth of a turn", "Right slider", "make the bar one segment wider or narrower", "Right knob", "knob, match the falling lines", "Right button", "strike when the bar is in the box"],
+	["Right turntable", "hold and turn: the bar moves one segment per eighth of a turn", "Left slider", "make the bar one segment wider or narrower", "Left knob", "knob, match the falling lines", "Left button", "strike when the bar is in the box"],
 ]
 const KEY_HELP := [
-	["A  D", "move the bar to the lasers, one segment at a time", "S  W", "one segment more or less on both sides", "Q  E", "knob, match the falling lines", "F", "strike when the bar is in the box"],
-	["J  L", "move the bar to the lasers, one segment at a time", "K  I", "one segment more or less on both sides", "U  O", "knob, match the falling lines", "H", "strike when the bar is in the box"],
+	["A  D", "move the bar to the lasers, one segment at a time", "S  W", "make the bar one segment wider or narrower", "Q  E", "knob, match the falling lines", "F", "strike when the bar is in the box"],
+	["J  L", "move the bar to the lasers, one segment at a time", "K  I", "make the bar one segment wider or narrower", "U  O", "knob, match the falling lines", "H", "strike when the bar is in the box"],
 ]
 ## The menu's keys on a gamepad, on the DJ board and on the keyboard.
 const MENU_KEYS := {

@@ -1,52 +1,47 @@
 class_name Segments
 extends RefCounted
-## Each deck's rim is split into equal segments, more of them at a harder pace. The port's
-## middle is always the middle of a segment, and it grows by one segment on both sides at
-## a time, so it covers 1, 3, 5 or 7. Places and widths are still told as shares of the
-## rim, 0 to 1, like everywhere else.
+## Each deck's rim is split into equal segments, more of them at a harder pace. A port covers
+## some whole segments in a row, counted from its lowest one, and never hangs over an end of
+## the rim. It grows at its upper end; at the very top it moves down to make room.
 
 ## At slow, club and peak pace.
 const COUNTS: Array[int] = [4, 6, 8]
+## The widest port, as a share of the rim, so that there is always room to turn.
+const WIDEST := 0.75
 
 
-## Which segment a place on the rim lies in.
-static func at(place: float, count: int) -> int:
-	return clampi(floori(place * count + 1e-6), 0, count - 1)
+static func widest(count: int) -> int:
+	return floori(count * WIDEST)
 
 
-static func middle(segment: int, count: int) -> float:
-	return (segment + 0.5) / count
+## How many segments are nearest to a width. One at least.
+static func size_of(width: float, count: int) -> int:
+	return clampi(roundi(width * count), 1, widest(count))
 
 
-## How many times the port can grow.
-static func growths(count: int) -> int:
-	return count / 2 - 1
+## The lowest segment of the port of this size whose middle is nearest to a place on the rim.
+static func low_of(middle_: float, size: int, count: int) -> int:
+	return clampi(roundi(middle_ * count - size * 0.5), 0, count - size)
 
 
-static func width(growth: int, count: int) -> float:
-	return (growth * 2.0 + 1.0) / count
+static func middle(low: int, size: int, count: int) -> float:
+	return (low + size * 0.5) / count
 
 
-## The growth whose width is nearest, the smaller one if two are as near.
-static func growth(width_: float, count: int) -> int:
-	return clampi(ceili((width_ * count - 1.0) * 0.5 - 0.5 - 1e-6), 0, growths(count))
+## A port as the hands move it.
+class Port:
+	var count := 1
+	var low := 0
+	var size := 1
 
+	func _init(count_: int, low_: int, size_: int) -> void:
+		count = count_
+		size = clampi(size_, 1, Segments.widest(count))
+		low = clampi(low_, 0, count - size)
 
-## Any wheel or slider value on its nearest segment. A closed slider stays closed.
-static func snap(control: String, value: float, count: int) -> float:
-	if control == "wheel":
-		return middle(at(value, count), count)
-	return 0.0 if value <= Chart.CLOSED else width(growth(value, count), count)
+	func turn(steps: int) -> void:
+		low = clampi(low + steps, 0, count - size)
 
-
-## Where a move from `from` ends that was composed to end at `to`. It always goes at least
-## one step the way it was meant to, or stays if there is no room.
-static func snap_move(control: String, from: float, to: float, composed_from: float, count: int) -> float:
-	var end := snap(control, to, count)
-	var way := signf(to - composed_from)
-	if end == 0.0 or (end - from) * way > 1e-4:
-		# A deck that comes in opens visibly wider than the one segment the hand rests on
-		return maxf(end, width(1, count)) if control == "slider" and from == 0.0 and end > 0.0 else end
-	if control == "wheel":
-		return middle(clampi(at(from, count) + int(way), 0, count - 1), count)
-	return width(clampi(growth(from, count) + int(way), 0, growths(count)), count)
+	func resize(size_: int) -> void:
+		size = clampi(size_, 1, Segments.widest(count))
+		low = mini(low, count - size)

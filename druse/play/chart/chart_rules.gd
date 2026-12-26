@@ -32,7 +32,7 @@ static func problems(chart: Chart) -> Array[String]:
 			for i in range(1, own.size()):
 				if own[i].start < own[i - 1].end - _SMALL:
 					found.append("bar %.2f: %s %d moves before its last move ends" % [own[i].end / Chart.BEATS_PER_BAR, control, deck])
-				if is_equal_approx(own[i].to, own[i - 1].to):
+				if is_equal_approx(own[i].to, own[i].from):
 					found.append("bar %.2f: %s %d moves nowhere" % [own[i].end / Chart.BEATS_PER_BAR, control, deck])
 	for strike in chart.strikes:
 		if chart.in_gap(strike.deck, strike.beat) or chart.target(strike.deck, "slider", strike.beat) <= Chart.CLOSED:
@@ -61,8 +61,9 @@ static func silent_openings(chart: Chart) -> Array[String]:
 	for deck in 2:
 		for bar in int(chart.length / Chart.BEATS_PER_BAR):
 			var first := bar * Chart.BEATS_PER_BAR
-			# As composed: putting a mix on segments may spill a little onto a neighbor
-			var open := Chart.span(chart.target(deck, "wheel", first + 2.0, true), chart.target(deck, "slider", first + 2.0, true))
+			var open := chart.opening(deck, first + 2.0)
+			if not chart.track: # putting a mix on segments may spill a little onto a neighbor
+				open = Chart.span(chart.composed(deck, "wheel", first + 2.0), chart.composed(deck, "slider", first + 2.0))
 			if chart.in_gap(deck, first + 2.0):
 				continue
 			for stem in Chart.STEMS.size():

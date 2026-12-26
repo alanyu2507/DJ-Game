@@ -106,13 +106,14 @@ func _judge_arrivals() -> void:
 	_arrivals = waiting + _arrivals
 
 
-## On exactly the right segment, or as wide as asked. A closed deck asks for the smallest width.
+## The port's lower end on exactly the right segment, or exactly as wide as asked. A closed deck
+## asks for the smallest width.
 func _is_there(move: Chart.Move) -> bool:
 	var hand := controls.decks[move.deck]
-	if move.control == "knob":
-		return hand.knob == int(move.to)
-	var goal := maxf(move.to, Segments.width(0, chart.segments)) if move.control == "slider" else move.to
-	return absf(hand.get(move.control) - goal) < 0.01
+	match move.control:
+		"wheel": return absf(hand.low() - move.to) < 0.01
+		"slider": return absf(hand.slider - maxf(move.to, 1.0 / chart.segments)) < 0.01
+	return hand.knob == int(move.to)
 
 
 func _judge_move(move: Chart.Move, there: bool) -> void:
@@ -191,7 +192,7 @@ func overlap(deck: int) -> float:
 
 ## The deck should be closed and its hand is as far down as it goes.
 func _rests(deck: int) -> bool:
-	return chart.closed(deck, beat) and controls.decks[deck].slider < Segments.width(0, chart.segments) + 0.01
+	return chart.closed(deck, beat) and controls.decks[deck].slider < 1.0 / chart.segments + 0.01
 
 
 ## How far the player's port is open onto one stem, 0..1. The lights follow it. One segment

@@ -333,7 +333,6 @@ func _draw_hands(session: Session, energy: PackedFloat32Array, delta: float) -> 
 		var metal := _cuffs[deck].material_override as ShaderMaterial
 		for pair in [["port", ports[deck]], ["fits", _match[deck]], ["power", _strength[deck]], ["spark", _sparks[deck]]]:
 			metal.set_shader_parameter(pair[0], pair[1])
-		metal.set_shader_parameter("middle", _hands[deck].x)
 		metal.set_shader_parameter("segments", session.chart.segments)
 		_aim_lamp(deck, ports[deck])
 		var want := session.chart.opening(deck, session.beat)
