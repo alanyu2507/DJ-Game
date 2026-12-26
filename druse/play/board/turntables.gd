@@ -181,8 +181,23 @@ func describe() -> String:
 		"connected" if is_linked() else "not found", "on" if motors else "off", speed * 60.0,
 		"as tuned" if is_zero_approx(resistance) else "tuned + %d%%" % roundi(resistance * 100.0)]
 	if _state == State.RUNNING and is_linked():
-		words += "\n" + _status().describe()
+		words += "\n%s   %s" % [_status().describe(), describe_speeds()]
 	return words
+
+
+## One line for the log. It changes only when something happens.
+func describe_state() -> String:
+	var words := "game: motors %s" % State.find_key(_state).to_lower()
+	if not is_linked():
+		return words + ", board not found"
+	return "%s   board: %s" % [words, _status().describe()] if _state == State.RUNNING else words
+
+
+func describe_speeds() -> String:
+	if _state != State.RUNNING or not is_linked():
+		return ""
+	var status := _status()
+	return "turning at %.1f and %.1f rpm" % [status.velocity(0) * 60.0, status.velocity(1) * 60.0]
 
 
 func _keep_humming(deck: int, now: int) -> void:

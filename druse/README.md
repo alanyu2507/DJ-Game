@@ -56,6 +56,8 @@ cuts both lasers, and a hit shakes it much harder. These keys change them, also 
 A motor that stopped by itself stays off until the player restarts it, as the STM32 demands: after a fault,
 a freeze of the game or a pulled cable. The game says which one stopped. M, or pausing and resuming, restarts
 it; that switches both off for a moment, because they share one switch. Tab shows what each one is doing.
+The exported game also writes `druse-log.txt` next to `Druse.exe` (`play/board/play_log.gd`), with every change of
+the motors, every stutter and the frame rate.
 
 A DualSense has no command for this, so the game sends the board feature report 0xE0
 (`play/board/board_message.gd`, and `firmware/pico/README.md` for the other end). It goes through a small
@@ -65,6 +67,7 @@ next to `Druse.exe`.
 
 The scene is drawn larger than the window when the graphics card has time to spare, then
 shrunk (`stage/sharpness.gd`). Keys 1 to 4 fix that at 1x, 1.25x, 1.5x or 2x; 0 is automatic.
+Each change stops the picture for a moment, so during a level it only goes down, when the graphics card can't keep up.
 
 ## How a level works
 

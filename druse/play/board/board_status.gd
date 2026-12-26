@@ -6,6 +6,7 @@ extends RefCounted
 const VERSION := 1
 const SIZE := 57 ## with the report ID
 const STM32_ALIVE := 0x01
+const VELOCITIES_AT := 33
 const ERRORS_AT := 41
 const PLATTER_FLAGS_AT := 51
 
@@ -13,6 +14,7 @@ const PLATTER_FLAGS_AT := 51
 const ONLINE := 0x01
 const MOTOR_ON := 0x04
 const NEEDS_RESTART := 0x08
+const HELD := 0x10
 
 const NAMES: Array[String] = ["left", "right"]
 
@@ -37,6 +39,16 @@ func motor_on(deck: int) -> bool:
 	return _has(deck, MOTOR_ON)
 
 
+## The STM32 feels a hand on it, so its motor lets it turn freely.
+func is_held(deck: int) -> bool:
+	return _has(deck, HELD)
+
+
+## Turns per second, clockwise.
+func velocity(deck: int) -> float:
+	return _bytes.decode_float(VELOCITIES_AT + deck * 4) if is_known() else 0.0
+
+
 func describe() -> String:
 	if not is_known():
 		return "no word from the STM32"
@@ -47,6 +59,8 @@ func describe() -> String:
 			state = "ODrive not found"
 		elif needs_restart(deck):
 			state = "needs restart"
+		elif is_held(deck):
+			state = "held by a hand"
 		elif motor_on(deck):
 			state = "motor on"
 		var errors := _bytes.decode_u32(ERRORS_AT + deck * 4)

@@ -34,6 +34,7 @@ var _until := INF
 var _menu_since := -INF
 var _held := 0.0
 var _turntables := Turntables.new()
+var _log := PlayLog.new()
 
 
 func _ready() -> void:
@@ -103,7 +104,9 @@ func start(watch: bool, from_beat := -INF) -> void:
 		_session.skip_to(from_beat)
 	_live.begin(_session)
 	_mixer.play(_chart.to_seconds(_session.beat))
+	_sharpness.playing = true
 	_turn_platters()
+	_log.note("level starts: %s, %s" % [_levels[_level].name, DialText.PACES[_text.pace]])
 
 
 func _show_menu() -> void:
@@ -115,6 +118,7 @@ func _show_menu() -> void:
 	_player = null
 	_live.rest(_chart)
 	_dial.show_game(false)
+	_sharpness.playing = false
 	_turn_platters()
 
 
@@ -210,6 +214,7 @@ func _process(delta: float) -> void:
 	_turntables.update()
 	_text.stopped = _turntables.stopped()
 	_draw_scene(delta)
+	_log.follow(delta, _turntables, _describe_picture)
 	if _readout.visible:
 		_update_readout()
 
@@ -363,6 +368,12 @@ func _use_detail(detail: int) -> void:
 	_detail = detail
 	_world.detail = detail
 	_world.use_detail()
+
+
+func _describe_picture() -> String:
+	var drawn := _sharpness.render_size()
+	return "graphics card %.1f ms, processor %.1f ms, drawn at %d x %d, %s" % [
+		_sharpness.gpu_ms, _sharpness.cpu_ms, drawn.x, drawn.y, RenderingServer.get_video_adapter_name()]
 
 
 func _update_readout() -> void:

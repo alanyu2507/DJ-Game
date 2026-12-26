@@ -276,6 +276,7 @@ func _test_turntables() -> void:
 	line.linked = true
 	_test_hum(tables, line)
 	_test_restart(tables, line)
+	_test_log(tables, line)
 
 
 ## A platter hums while its port cuts the lasers, and a hit stands out from that.
@@ -343,6 +344,29 @@ func _test_restart(tables: Turntables, line: FakeLine) -> void:
 	tables.stop()
 	_check(tables.stopped() == NEITHER, "nothing to say while nobody plays")
 	_check(not BoardStatus.new(PackedByteArray()).is_known(), "no answer is no news")
+
+
+## The log tells why a platter stands still.
+func _test_log(tables: Turntables, line: FakeLine) -> void:
+	var path := OS.get_cache_dir().path_join("druse-test-log.txt")
+	var log_ := PlayLog.new(path)
+	var picture := func() -> String: return "picture"
+	line.answer = _board_answer(BoardStatus.MOTOR_ON, BoardStatus.MOTOR_ON)
+	tables.stop()
+	tables.spin()
+	for i in 2:
+		_run_turntables(tables, Turntables.OFF_MS + 50)
+		log_.follow(0.016, tables, picture)
+	line.answer = _board_answer(BoardStatus.MOTOR_ON | BoardStatus.HELD, BoardStatus.MOTOR_ON)
+	log_.follow(0.2, tables, picture)
+	log_.follow(5.0, tables, picture)
+	tables.stop()
+	log_ = null
+	var words := FileAccess.get_file_as_string(path)
+	_check(words.count("game: motors running") == 2, "the log has a line per change")
+	_check("left held by a hand   right motor on" in words, "and tells a hold from a fault")
+	_check("stutter: 200 ms" in words and "longest frame 5000 ms, picture" in words, "and how smoothly the game ran")
+	DirAccess.remove_absolute(path)
 
 
 func _run_turntables(tables: Turntables, milliseconds: int) -> void:
