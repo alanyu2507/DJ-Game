@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://triad/triad.gd" id="1"]
+[ext_resource type="PackedScene" path="res://stage/stage.tscn" id="2"]
+[ext_resource type="Script" path="res://triad/rings/rings.gd" id="3"]
+[ext_resource type="Texture2D" path="res://stage/textures/studio.exr" id="4"]
+[ext_resource type="Script" path="res://play/sound/stem_mixer.gd" id="5"]
+[ext_resource type="Script" path="res://stage/sharpness.gd" id="6"]
+[ext_resource type="Shader" path="res://stage/sharpen.gdshader" id="7"]
+[ext_resource type="Script" path="res://triad/ring_text.gd" id="8"]
+
+[sub_resource type="ShaderMaterial" id="sharpen"]
+shader = ExtResource("7")
+
+[node name="Triad" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Stage" parent="." instance=ExtResource("2")]
+
+[node name="Rings" type="Node3D" parent="."]
+script = ExtResource("3")
+studio = ExtResource("4")
+
+[node name="StemMixer" type="Node" parent="."]
+script = ExtResource("5")
+
+[node name="Sharpness" type="Node" parent="."]
+script = ExtResource("6")
+
+[node name="Finish" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="Sharpen" type="ColorRect" parent="Finish"]
+material = SubResource("sharpen")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="RingText" type="Control" parent="Overlay"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("8")
+
+[node name="Readout" type="Label" parent="Overlay"]
+visible = false
+offset_left = 16.0
+offset_top = 10.0
+theme_override_colors/font_color = Color(0.1, 0.1, 0.14, 0.8)
+theme_override_font_sizes/font_size = 16

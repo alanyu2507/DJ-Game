@@ -1,0 +1,134 @@
+class_name RingPlayer
+extends RingControls
+## A gamepad, the DJ board and the keyboard:
+##   Stick left/right   turns the bar by a third, right is clockwise
+##   Stick up/down      moves the circle up or down
+##   Stick press        catches a bar; on a gamepad also L1 and R1
+##
+## The board shows up as a DualSense. Left/right is the angle a hand has turned the turntable, once
+## through the whole range for a full turn, and every third of a turn moves the bar one third. The
+## board's motor clicks at the same places. Up/down is the slider's position.
+
+const PADS: Array[Dictionary] = [
+	{x = JOY_AXIS_LEFT_X, y = JOY_AXIS_LEFT_Y, press = [JOY_BUTTON_LEFT_STICK, JOY_BUTTON_LEFT_SHOULDER]},
+	{x = JOY_AXIS_RIGHT_X, y = JOY_AXIS_RIGHT_Y, press = [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_RIGHT_SHOULDER]},
+]
+const KEYS: Array[Dictionary] = [
+	{turn = [KEY_A, KEY_D], slide = [KEY_S, KEY_W], press = KEY_F},
+	{turn = [KEY_J, KEY_L], slide = [KEY_K, KEY_I], press = KEY_H},
+]
+## Steps per second while a stick stays pushed.
+const TURNS := 3.2
+const SLIDES := 4.0
+## How far past the edge of a height the board's slider has to go to change it, in heights. The rest
+## keeps a shaky reading from going back and forth.
+const SLIDER_MARGIN := 0.12
+
+
+## The board's turntable: thirds counted from where the hand took hold. The board itself takes an
+## unfinished third back when the hand lets go, so nothing is forgotten here.
+class Platter:
+	const CIRCLE := 256
+	const STEP := CIRCLE / 3.0
+	## A third isn't a whole number of readings, so the last bit is given away.
+	const TOLERANCE := 1.5
+	const UNKNOWN := -1
+	var angle := UNKNOWN
+	var turned := 0.0
+
+	func steps(axis: float) -> int:
+		var now := clampi(roundi((axis + 1.0) * 0.5 * (CIRCLE - 1)), 0, CIRCLE - 1)
+		if angle != UNKNOWN:
+			turned += posmod(now - angle + CIRCLE / 2, CIRCLE) - CIRCLE / 2
+		angle = now
+		var whole := 0
+		while absf(turned) >= STEP - TOLERANCE:
+			whole += int(signf(turned))
+			turned -= signf(turned) * STEP
+		return whole
+
+	## Takes the next reading as a new start.
+	func let_go() -> void:
+		angle = UNKNOWN
+		turned = 0.0
+
+## True for the DJ board, false for a gamepad whose sticks spring back.
+var board := false
+
+var _turns: Array[PlayerControls.Push] = [PlayerControls.Push.new(), PlayerControls.Push.new()]
+var _slides: Array[PlayerControls.Push] = [PlayerControls.Push.new(), PlayerControls.Push.new()]
+var _platters: Array[Platter] = [Platter.new(), Platter.new()]
+## Presses since the last poll, so a tap between two frames is never lost.
+var _presses: Array[bool] = [false, false]
+
+
+func _init(is_board := false) -> void:
+	board = is_board
+
+
+func reset(chart: Chart) -> void:
+	super(chart)
+	let_go()
+
+
+## The turntables may turn unseen now, as in the pause.
+func let_go() -> void:
+	for platter in _platters:
+		platter.let_go()
+	_presses = [false, false]
+
+
+## Feed every input event here.
+func note(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	for i in 2:
+		if (event is InputEventJoypadButton and _buttons(i).has(event.button_index)) \
+				or (event is InputEventKey and event.physical_keycode == KEYS[i].press):
+			_presses[i] = true
+
+
+## The board has no shoulder buttons.
+func _buttons(i: int) -> Array:
+	return PADS[i].press.slice(0, 1) if board else PADS[i].press
+
+
+func poll(_beat: float, delta: float) -> void:
+	var pads := Input.get_connected_joypads()
+	for i in 2:
+		var ring := rings[i]
+		var keys := Vector2(_key_axis(KEYS[i].turn), _key_axis(KEYS[i].slide))
+		ring.held = Input.is_physical_key_pressed(KEYS[i].press)
+		if not pads.is_empty():
+			ring.held = ring.held or _buttons(i).any(func(button: JoyButton) -> bool: return Input.is_joy_button_pressed(pads[0], button))
+			var stick := Vector2(Input.get_joy_axis(pads[0], PADS[i].x), -Input.get_joy_axis(pads[0], PADS[i].y))
+			if board:
+				read_board(i, stick)
+			elif keys == Vector2.ZERO:
+				keys = stick
+		else:
+			_platters[i].let_go()
+		if not board or pads.is_empty():
+			read_stick(i, keys, delta)
+		ring.struck = _presses[i]
+		_presses[i] = false
+	follow()
+
+
+## A gamepad's stick, y up. A push moves one step at once and more while it lasts.
+func read_stick(i: int, stick: Vector2, delta: float) -> void:
+	var push := PlayerControls.shape(stick, Vector2(_turns[i].way, _slides[i].way))
+	rings[i].turn(_turns[i].steps(signf(push.x) * TURNS, delta))
+	rings[i].slide(_slides[i].steps(signf(push.y) * SLIDES, delta))
+
+
+## The board's turntable and slider as a stick, y up.
+func read_board(i: int, stick: Vector2) -> void:
+	rings[i].turn(_platters[i].steps(stick.x))
+	var height := clampf(stick.y * 0.5 + 0.5, 0.0, 1.0) * RingChart.SLOTS
+	if height < rings[i].slot - SLIDER_MARGIN or height > rings[i].slot + 1.0 + SLIDER_MARGIN:
+		rings[i].slot = clampi(floori(height), 0, RingChart.SLOTS - 1)
+
+
+func _key_axis(pair: Array) -> float:
+	return float(Input.is_physical_key_pressed(pair[1])) - float(Input.is_physical_key_pressed(pair[0]))
