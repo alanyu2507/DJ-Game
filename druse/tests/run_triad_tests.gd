@@ -1,0 +1,202 @@
+extends SceneTree
+## Run: godot --headless --path druse -s tests/run_triad_tests.gd
+
+const FRAME := 1.0 / 60.0
+
+var _checks := 0
+var _failures := 0
+
+
+func _init() -> void:
+	var levels := RingChart.levels(true)
+	_check(levels.size() == 3, "there are three songs")
+	for level in levels:
+		for pace in 3:
+			var chart := RingChart.load_level(level.id, pace)
+			var title := "%s, %s" % [level.id, DialText.PACES[pace]]
+			var problems := RingRules.problems(chart)
+			_check(problems.is_empty(), "%s follows the rules:\n  %s" % [title, "\n  ".join(problems)])
+			_test_mixture(chart, title)
+			_test_scores(chart, title)
+	_test_presses()
+	_test_holds()
+	_test_stick()
+	_test_platter()
+	_test_slider()
+	_test_places()
+	print("%d checks, %d failures" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		printerr("FAIL: ", what)
+
+
+## Every part of the board gets used, and it isn't all about the button.
+func _test_mixture(chart: RingChart, title: String) -> void:
+	var count := 0
+	for deck in 2:
+		var slots := [0, 0, 0]
+		var thirds := [0, 0, 0]
+		var held := 0
+		for note: RingChart.Note in chart.notes[deck]:
+			slots[note.slot] += 1
+			thirds[note.third] += 1
+			held += int(note.length > 0.0)
+			count += 1
+		_check(slots.min() >= 5 and thirds.min() >= 10, "%s: circle %d goes everywhere: %s %s" % [title, deck, slots, thirds])
+		_check(held >= 8, "%s: circle %d has long bars" % [title, deck])
+	_check(chart.moves.size() > count * 0.6, "%s: %d moves for %d bars" % [title, chart.moves.size(), count])
+
+
+func _play(chart: RingChart, controls: RingControls, off := 0) -> RingSession:
+	if controls is RingAuto:
+		controls.off = off
+	var session := RingSession.new(chart, controls)
+	var beat := -chart.song.lead_in
+	while beat < chart.song.length + 1.0:
+		beat += FRAME * chart.song.bpm / 60.0
+		session.update(beat, FRAME)
+	return session
+
+
+func _test_scores(chart: RingChart, title: String) -> void:
+	var perfect := _play(chart, RingAuto.new(chart))
+	_check(perfect.purity() > 0.999, "%s: playing it as written is perfect, got %.3f" % [title, perfect.purity()])
+	_check(absf(perfect.drift()) < 0.02, "%s: played on the beat" % title)
+	_check(_play(chart, RingAuto.new(chart), 1).purity() < 0.01, "%s: a bar on the wrong third catches nothing" % title)
+	_check(_play(chart, RingControls.new()).purity() < 0.01, "%s: doing nothing scores nothing" % title)
+
+
+## One bar at beat 4, at the start's height and third unless said otherwise.
+func _sample(length := 0.0, slot := RingChart.START_SLOT, third := RingChart.START_THIRD) -> RingChart:
+	var chart := RingChart.load_level("cheap_thrills", 0)
+	chart.moves.clear()
+	var note := RingChart.Note.new()
+	note.beat = 4.0
+	note.slot = slot
+	note.third = third
+	note.length = length
+	chart.notes = [[note], []]
+	return chart
+
+
+## Plays a sample with a button that is down between two beats.
+func _press(chart: RingChart, from: float, to: float, turn_at := INF) -> RingSession:
+	var controls := RingControls.new()
+	var session := RingSession.new(chart, controls)
+	var beat := 0.0
+	var was := false
+	while beat < 10.0:
+		beat += FRAME * chart.song.bpm / 60.0
+		var ring := controls.rings[0]
+		if beat >= turn_at:
+			ring.turn(1)
+			turn_at = INF
+		ring.held = beat >= from and beat < to
+		ring.struck = ring.held and not was
+		was = ring.held
+		session.update(beat, FRAME)
+	return session
+
+
+func _test_presses() -> void:
+	_check(_press(_sample(), 4.0, 4.1).purity() == 1.0, "a press on the beat catches a bar")
+	_check(_press(_sample(), 4.0, 4.1).clean, "and is clean")
+	_check(is_equal_approx(_press(_sample(), 4.18, 4.3).purity(), 0.6), "a late press counts less")
+	_check(_press(_sample(), 3.5, 3.6).purity() == 0.0, "a press far too early catches nothing")
+	_check(_press(_sample(0.0, 2), 4.0, 4.1).purity() == 0.0, "at the wrong height it catches nothing")
+	_check(_press(_sample(0.0, 1, 1), 4.0, 4.1).purity() == 0.0, "on the wrong third neither")
+	_check(_press(_sample(0.0, 1, 1), 4.0, 4.1, 4.05).purity() > 0.5, "the turn may end just after the press")
+
+
+func _test_holds() -> void:
+	var whole := _press(_sample(3.0), 4.0, 7.0)
+	_check(whole.purity() == 1.0 and whole.states.values() == [RingSession.State.DONE], "holding a long bar to its end")
+	_check(_press(_sample(3.0), 4.0, 6.8).purity() == 1.0, "letting go a touch early is fine")
+	var short := _press(_sample(3.0), 4.0, 5.0)
+	_check(short.purity() < 0.7 and short.states.values() == [RingSession.State.MISSED], "letting go halfway drops it")
+	_check(_press(_sample(3.0), 4.0, 7.0, 5.0).purity() < 0.7, "turning away drops it too")
+	_check(whole.holding == ([null, null] as Array[RingChart.Note]), "nothing is held afterwards")
+
+
+func _test_stick() -> void:
+	var player := RingPlayer.new()
+	player.reset(null)
+	for i in 5:
+		player.read_stick(0, Vector2(1, 0), FRAME)
+	_check(player.rings[0].third == 1 and player.rings[0].slot == 1, "a push to the right turns one third clockwise")
+	player.read_stick(0, Vector2.ZERO, FRAME)
+	player.read_stick(0, Vector2(-1, 0), FRAME)
+	player.read_stick(0, Vector2.ZERO, FRAME)
+	player.read_stick(0, Vector2(-1, 0), FRAME)
+	_check(player.rings[0].third == 2, "and it goes all the way around")
+	for i in 120:
+		player.read_stick(1, Vector2(0, 1), FRAME)
+	_check(player.rings[1].slot == 2 and player.rings[1].third == 0, "up moves the circle up and stops at the top")
+	player.read_stick(1, Vector2.ZERO, FRAME)
+	player.read_stick(1, Vector2(0.3, -0.9), FRAME)
+	_check(player.rings[1].slot == 1 and player.rings[1].third == 0, "a tilted push only counts one way")
+
+
+func _axis(reading: int) -> float:
+	return posmod(reading, 256) / 255.0 * 2.0 - 1.0
+
+
+func _test_platter() -> void:
+	var platter := RingPlayer.Platter.new()
+	var steps := 0
+	var places: Array[int] = []
+	for reading in range(200, 200 + 256 * 3 + 1):
+		var step := platter.steps(_axis(reading))
+		steps += step
+		if step:
+			places.append(reading - 200)
+	_check(steps == 9, "three turns of the platter are nine thirds, got %d" % steps)
+	_check(places[0] == 84 and places[2] == 255, "each comes at a third of a turn: %s" % str(places))
+	platter.let_go()
+	steps = 0
+	for reading in range(0, 60):
+		steps += platter.steps(_axis(reading))
+	for i in 200:
+		steps += platter.steps(_axis(59)) # a hand that rests
+	for reading in range(59, 90):
+		steps += platter.steps(_axis(reading))
+	_check(steps == 1, "a third may be turned in two goes, got %d" % steps)
+	for reading in range(89, 20, -1):
+		steps += platter.steps(_axis(reading))
+	_check(steps == 1, "turning back takes a whole third again")
+	for reading in range(20, -2, -1):
+		steps += platter.steps(_axis(reading))
+	_check(steps == 0, "and then it goes back, got %d" % steps)
+	platter.steps(_axis(10))
+	platter.let_go()
+	_check(platter.steps(_axis(130)) == 0, "after a pause the platter may stand anywhere")
+
+
+func _test_slider() -> void:
+	var player := RingPlayer.new(true)
+	player.reset(null)
+	for pair in [[-1.0, 0], [0.0, 1], [1.0, 2]]:
+		player.read_board(0, Vector2(0.0, pair[0]))
+		_check(player.rings[0].slot == pair[1], "the slider at %.0f is height %d" % pair)
+	var changes := 0
+	var was := player.rings[0].slot
+	for i in 300: # right at the edge between middle and top, with a shaky reading
+		player.read_board(0, Vector2(0.0, 1.0 / 3.0 + 0.05 * sin(i * 1.7)))
+		changes += int(player.rings[0].slot != was)
+		was = player.rings[0].slot
+	_check(changes <= 1, "a shaky slider moves nothing, got %d" % changes)
+
+
+func _test_places() -> void:
+	for deck in 2:
+		for third in 3:
+			var out := Vector2.from_angle(RingPlace.angle(deck, third))
+			var next := Vector2.from_angle(RingPlace.angle(deck, third + 1))
+			_check(out.cross(next) < 0.0, "the next third is clockwise")
+		_check(Vector2.from_angle(RingPlace.angle(deck, 0)).x * RingPlace.side(deck) > 0.99, "the first third looks outwards")
+	_check(RingPlace.HEIGHTS[1] - RingPlace.HEIGHTS[0] > RingPlace.LAND * 2.0, "circles at two heights stay apart")
