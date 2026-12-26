@@ -329,7 +329,8 @@ func _test_restart(tables: Turntables, line: FakeLine) -> void:
 	line.answer = _board_answer(BoardStatus.MOTOR_ON, BoardStatus.MOTOR_ON)
 	_run_turntables(tables, Turntables.OFF_MS)
 	_check(line.sent[-1][5] == BoardMessage.ENABLE_MOTORS and tables.stopped() == NEITHER, "then on again")
-	OS.delay_msec(Turntables.SILENCE_MS)
+	_test_stutter(tables, line)
+	OS.delay_msec(Turntables.STUTTER_MS)
 	line.sent.clear()
 	_run_turntables(tables, 200)
 	_check(line.sent.size() == 1 and line.sent[0][5] == 0 and tables.stopped() == ([true, true] as Array[bool]), "after a freeze both wait for the player")
@@ -344,6 +345,49 @@ func _test_restart(tables: Turntables, line: FakeLine) -> void:
 	tables.stop()
 	_check(tables.stopped() == NEITHER, "nothing to say while nobody plays")
 	_check(not BoardStatus.new(PackedByteArray()).is_known(), "no answer is no news")
+
+
+## After a short stutter the motors start again, but never after a fault. They run before and after.
+func _test_stutter(tables: Turntables, line: FakeLine) -> void:
+	const NEITHER: Array[bool] = [false, false]
+	const BOTH: Array[bool] = [true, true]
+	var running := line.answer
+	OS.delay_msec(Turntables.SILENCE_MS)
+	line.sent.clear()
+	_run_turntables(tables, Turntables.OFF_MS / 2)
+	_check(line.sent.size() > 1 and line.sent.all(func(bytes: PackedByteArray) -> bool: return bytes[5] == 0), "after a stutter the STM32 hears off first")
+	_run_turntables(tables, Turntables.OFF_MS)
+	_check(line.sent[-1][5] == BoardMessage.ENABLE_MOTORS and tables.stopped() == NEITHER, "then the motors start again")
+	line.answer = _board_answer(BoardStatus.NEEDS_RESTART, BoardStatus.NEEDS_RESTART)
+	OS.delay_msec(Turntables.SILENCE_MS)
+	_run_turntables(tables, Turntables.OFF_MS + 50)
+	_check(line.sent[-1][5] == BoardMessage.ENABLE_MOTORS, "also when stutters follow each other")
+	_run_turntables(tables, Turntables.ANSWER_MS)
+	OS.delay_msec(Turntables.SILENCE_MS)
+	line.sent.clear()
+	_run_turntables(tables, 200)
+	_check(line.sent.size() == 1 and line.sent[0][5] == 0 and tables.stopped() == BOTH, "a motor that had stopped before keeps waiting")
+	line.answer = running
+	tables.toggle()
+	_run_turntables(tables, Turntables.OFF_MS + 50)
+	OS.delay_msec(Turntables.SILENCE_MS)
+	tables.update()
+	line.answer = running.duplicate()
+	line.answer.encode_u32(BoardStatus.ERRORS_AT + 4, 1)
+	line.sent.clear()
+	_run_turntables(tables, 200)
+	_check(line.sent.all(func(bytes: PackedByteArray) -> bool: return bytes[5] == 0) and tables.stopped() == BOTH, "so does one that fails during the stutter")
+	line.answer = running
+	tables.toggle()
+	_run_turntables(tables, Turntables.OFF_MS + 50)
+	OS.delay_msec(Turntables.SILENCE_MS)
+	tables.update()
+	line.linked = false
+	tables.update()
+	line.linked = true
+	_check(tables.stopped() == BOTH, "and one whose cable is pulled during it")
+	tables.toggle()
+	_run_turntables(tables, Turntables.OFF_MS + 50)
 
 
 ## The log tells why a platter stands still.

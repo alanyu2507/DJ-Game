@@ -35,6 +35,11 @@ func needs_restart(deck: int) -> bool:
 	return _has(deck, NEEDS_RESTART)
 
 
+## An ODrive reports an error.
+func has_error() -> bool:
+	return is_known() and (_bytes.decode_u32(ERRORS_AT) | _bytes.decode_u32(ERRORS_AT + 4)) != 0
+
+
 func motor_on(deck: int) -> bool:
 	return _has(deck, MOTOR_ON)
 

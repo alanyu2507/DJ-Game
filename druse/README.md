@@ -53,8 +53,9 @@ cuts both lasers, and a hit shakes it much harder. These keys change them, also 
 | - and = | Resistance on top of what is tuned into the STM32, which is where it starts |
 | [ and ] | Speed, 3 to 60 rpm |
 
-A motor that stopped by itself stays off until the player restarts it, as the STM32 demands: after a fault,
-a freeze of the game or a pulled cable. The game says which one stopped. M, or pausing and resuming, restarts
+If the game stutters, the board stops the motors, and they start again by themselves if it lasted less than a
+second. Otherwise a motor that stopped by itself stays off until the player restarts it, as the STM32 demands:
+after a fault, a longer freeze of the game or a pulled cable. The game says which one stopped. M, or pausing and resuming, restarts
 it; that switches both off for a moment, because they share one switch. Tab shows what each one is doing.
 The exported game also writes `druse-log.txt` next to `Druse.exe` (`play/board/play_log.gd`), with every change of
 the motors, every stutter and the frame rate.

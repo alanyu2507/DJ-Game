@@ -27,6 +27,8 @@ const HUM_RENEW_MS := 250
 ## them running. Never repeat messages from anywhere but update().
 const SEND_EVERY_MS := 15
 const SILENCE_MS := 80
+## After a stutter shorter than this, the motors that it stopped start again by themselves.
+const STUTTER_MS := 1000
 ## The STM32 only starts a motor after it was told "off" for 50 ms.
 const OFF_MS := 100
 ## How long the STM32's answer may take to arrive after the motors were asked for.
@@ -38,7 +40,7 @@ enum State {
 	STILL,
 	STARTING, ## saying "off" for a moment first
 	RUNNING,
-	LAPSED, ## the game froze or the board was unplugged; only the player may start them again
+	LAPSED, ## the game froze for long or the board was unplugged; only the player may start them again
 }
 
 ## Off keeps the motors still, for playing with free platters.
@@ -49,6 +51,8 @@ var resistance := RESISTANCE
 var _line: Object
 var _state := State.STILL
 var _state_since := 0
+## Starting again after a stutter, not because the player asked.
+var _restarting := false
 var _updated_at := 0
 var _sent_at := -SEND_EVERY_MS
 var _vibration := randi_range(1, 255)
@@ -80,17 +84,14 @@ func is_linked() -> bool:
 ## stopped, so call it only for something the player did.
 func spin() -> void:
 	if motors and _line and _state == State.STILL:
+		_restarting = false
 		_enter(State.STARTING)
 		_updated_at = _state_since
 
 
 func stop() -> void:
 	if _state in [State.STARTING, State.RUNNING]:
-		for deck in 2:
-			_platters[deck].strength = 0.0
-			_hum_since[deck] = -1
-			_shake_until[deck] = 0
-		_line.send(BoardMessage.pack(false, _platters))
+		_switch_off()
 	_enter(State.STILL)
 
 
@@ -135,16 +136,26 @@ func update() -> void:
 	if _state not in [State.STARTING, State.RUNNING]:
 		return
 	var now := Time.get_ticks_msec()
-	var interrupted := now - _updated_at >= SILENCE_MS or not is_linked()
+	var silence := now - _updated_at
+	var interrupted := silence >= SILENCE_MS or not is_linked()
 	_updated_at = now
 	if interrupted and _state == State.RUNNING:
-		_line.send(BoardMessage.pack(false, _platters))
-		_enter(State.LAPSED)
+		# What the board said last is from before the stutter
+		var stutter := is_linked() and silence < STUTTER_MS and not _status().has_error() and not stopped().has(true)
+		_switch_off()
+		_restarting = stutter
+		_enter(State.STARTING if stutter else State.LAPSED)
 		return
 	if interrupted:
 		_state_since = now # a level's first frames can be slow
+		if _restarting and (not is_linked() or silence >= STUTTER_MS):
+			_enter(State.LAPSED)
+			return
 	elif _state == State.STARTING and now - _state_since >= OFF_MS:
-		_enter(State.RUNNING)
+		# A motor may have failed during the stutter, and only the player may restart that
+		_enter(State.LAPSED if _restarting and _status().has_error() else State.RUNNING)
+		if _state == State.LAPSED:
+			return
 	if now - _sent_at < SEND_EVERY_MS:
 		return
 	_sent_at = now
@@ -219,6 +230,14 @@ func _vibrate(deck: int, strength: float, hertz: float, milliseconds: int) -> vo
 	platter.hertz = hertz
 	platter.milliseconds = milliseconds
 	platter.vibration = _vibration
+
+
+func _switch_off() -> void:
+	for deck in 2:
+		_platters[deck].strength = 0.0
+		_hum_since[deck] = -1
+		_shake_until[deck] = 0
+	_line.send(BoardMessage.pack(false, _platters))
 
 
 func _status() -> BoardStatus:
