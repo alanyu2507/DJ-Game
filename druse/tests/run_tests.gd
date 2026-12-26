@@ -1,0 +1,345 @@
+extends SceneTree
+## Run: godot --headless --path druse -s tests/run_tests.gd
+
+const FRAME := 1.0 / 60.0
+
+var _checks := 0
+var _failures := 0
+
+
+func _init() -> void:
+	for level in LevelList.all(true):
+		_test_world(level)
+		for pace in 3:
+			var chart := Chart.load_file(level.path, pace)
+			var title := "%s, %s" % [level.id, DialText.PACES[pace]]
+			_test_chart(chart, title)
+			_test_scores(chart, title)
+			if chart.track:
+				_test_mixture(chart, title)
+	_test_paces()
+	_test_live()
+	_test_rules()
+	_test_shapes()
+	_test_judging()
+	_test_controls()
+	_test_mixer()
+	_test_arrivals()
+	_test_strays()
+	print("%d checks, %d failures" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		printerr("FAIL: ", what)
+
+
+func _test_chart(chart: Chart, pace: String) -> void:
+	var problems := ChartRules.problems(chart)
+	_check(problems.is_empty(), "%s follows the rules:\n  %s" % [pace, "\n  ".join(problems)])
+	for deck in 2:
+		_check(chart.lines(deck, 0.0, chart.length).size() > 60, "%s: deck %d has falling lines" % [pace, deck])
+		var clean := true
+		for beat in chart.lines(deck, 0.0, chart.length):
+			clean = clean and chart.target(deck, "slider", beat) > Chart.CLOSED
+		_check(clean, "%s: lines fall only on an open deck %d" % [pace, deck])
+		if chart.track:
+			continue
+		for stem in Chart.STEMS:
+			_check(ResourceLoader.exists(chart.decks[deck].stems[stem]), "stem exists: %s" % chart.decks[deck].stems[stem])
+			var stream: AudioStream = load(chart.decks[deck].stems[stem])
+			_check(stream.get_length() >= chart.to_seconds(chart.length + Chart.OUTRO), "stem is long enough: %s %d" % [stem, deck])
+	if chart.track and ResourceLoader.exists(chart.track): # the song itself is not in the repository
+		var stream: AudioStream = load(chart.track)
+		_check(stream.get_length() >= chart.to_seconds(chart.length), "%s: the song is as long as its chart" % pace)
+	for beat in [33.5, 305.0, 307.9, 320.0]: # Rockabye waits in bar 76
+		_check(absf(chart.to_beats(chart.to_seconds(beat)) - beat) < 1e-6, "%s: beats and seconds agree at %.1f" % [pace, beat])
+
+
+## Every pace of a song mixes the movements of both hands, and asks for more of that than of presses.
+func _test_mixture(chart: Chart, title: String) -> void:
+	var counts := {counter = 0, cross = 0, widths = 0}
+	for i in chart.moves.size():
+		var one := chart.moves[i]
+		for j in range(i + 1, chart.moves.size()):
+			var other := chart.moves[j]
+			if one.deck == other.deck or not is_equal_approx(one.end, other.end):
+				continue
+			var ways := [_way(chart, one), _way(chart, other)]
+			if one.control == "wheel" and other.control == "wheel" and ways[0] * ways[1] < 0.0:
+				counts.counter += 1
+			elif [one.control, other.control] in [["wheel", "slider"], ["slider", "wheel"]]:
+				counts.cross += 1
+	for deck in 2:
+		var turns := chart.moves_of(deck, "knob")
+		for i in range(1, turns.size()):
+			counts.widths += int(turns[i].end - turns[i - 1].end <= 2.0)
+	_check(counts.values().min() >= 8, "%s mixes its movements: %s" % [title, counts])
+	_check(chart.moves.size() > chart.strikes.size(), "%s asks for more moves than presses" % title)
+
+
+func _way(chart: Chart, move: Chart.Move) -> float:
+	return move.to - chart.target(move.deck, move.control, move.start)
+
+
+func _test_world(level: LevelList.Entry) -> void:
+	var world := (load(level.world) as PackedScene).instantiate()
+	_check(world is World, "%s: its world extends World" % level.id)
+	_check(not level.name.is_empty() and level.name.length() <= 9, "%s: a name of at most 9 letters fits the menu" % level.id)
+	_check(world.find_children("*", "WorldEnvironment", true, false).is_empty(), "%s: the world sets `environment` instead of adding a node" % level.id)
+	world.free()
+
+
+func _test_live() -> void:
+	var chart := _sample([])
+	chart.drops = [8.0]
+	chart.hits[0] = {"drums": {4.0: true}}
+	var live := Live.new()
+	var session := Session.new(chart, AutoControls.new(chart))
+	live.begin(session)
+	session.update(5.0, FRAME)
+	live.follow(FRAME)
+	_check(is_equal_approx(live.since_hit(0, 1), 1.0) and live.since_hit(1, 1) == INF, "worlds can ask when a stem last hit")
+	_check(live.drop == 0.0 and live.to_drop == 3.0 and live.build > 0.8, "worlds feel a drop coming")
+	_check(live.dark == 1.0 and live.blaze == 0.0, "the lights are out before a drop")
+	session.update(8.0, FRAME)
+	live.follow(FRAME)
+	_check(live.drop == 1.0 and live.build == 0.0 and live.since_drop == 0.0, "worlds feel a drop land")
+	_check(live.dark == 0.0 and live.blaze == 1.0, "all lights come on at a drop")
+
+
+func _play(chart: Chart, controls: Controls) -> Session:
+	var session := Session.new(chart, controls)
+	while session.beat < chart.length:
+		session.update(session.beat + FRAME * chart.bpm / 60.0, FRAME)
+	return session
+
+
+func _test_scores(chart: Chart, pace: String) -> void:
+	var perfect := _play(chart, AutoControls.new(chart))
+	_check(perfect.purity() > 0.999, "%s: playing the chart as written is 100%% pure (got %.3f)" % [pace, perfect.purity()])
+	var late := _play(chart, LateControls.new(chart))
+	_check(late.purity() > 0.7 and late.purity() < 0.99, "%s: playing a tenth of a second late is good, not perfect (got %.2f)" % [pace, late.purity()])
+	var idle := _play(chart, Controls.new())
+	_check(idle.purity() < 0.45, "%s: touching nothing scores under 45%% (got %.2f)" % [pace, idle.purity()])
+	_check(idle.strikes.values().all(func(s: int) -> bool: return s == Session.Line.MISSED), "%s: touching nothing hits no strikes" % pace)
+
+
+func _test_paces() -> void:
+	var counts := []
+	for level in LevelList.all(true):
+		counts.clear()
+		for pace in 3:
+			var chart := Chart.load_file(level.path, pace)
+			counts.append(chart.moves.size() + chart.strikes.size())
+		_check(counts[0] < counts[1] and counts[1] < counts[2], "%s: each pace asks for more: %s" % [level.id, counts])
+
+
+func _sample(moves: Array, strikes := []) -> Chart:
+	var start := {wheel = 0.25, slider = 0.5, knob = 1}
+	return Chart.from_dict({bpm = 120, bars = 8, decks = [{start = start}, {start = start.duplicate()}],
+		moves = moves, strikes = strikes}, 1)
+
+
+func _move(deck: int, control: String, to: float, bar := 4.0) -> Dictionary:
+	return {pace = 0, bar = bar, takes = 1.0, deck = deck, control = control, to = to, cue = ""}
+
+
+func _test_rules() -> void:
+	var both := [_move(0, "wheel", 0.75), _move(1, "wheel", 0.75)]
+	_check(ChartRules.problems(_sample(both)).is_empty(), "two moves at once are allowed")
+	_check(ChartRules.problems(_sample(both, [{pace = 0, beat = 12, deck = 0}])).is_empty(), "a strike may start a move")
+	_check(not ChartRules.problems(_sample(both, [{pace = 0, beat = 14, deck = 0}])).is_empty(), "two moves and a strike break the rule")
+	_check(not ChartRules.problems(_sample(both + [_move(1, "slider", 1.0)])).is_empty(), "three moves break the rule")
+	_check(not ChartRules.problems(_sample([_move(0, "wheel", 0.75), _move(0, "knob", 2)])).is_empty(), "wheel and knob of one deck break the rule")
+
+
+func _test_shapes() -> void:
+	var chart := _sample([_move(0, "slider", 1.0)])
+	_check(chart.opening(0, 0.0) == Vector2(0.0, 0.5), "a port opens evenly around its middle")
+	_check(chart.in_gap(0, 14.0) and not chart.in_gap(0, 16.0), "a move leaves a gap that ends on its beat")
+	_check(is_equal_approx(chart.target(0, "slider", 14.0), 0.75), "a move is halfway at its middle")
+	_check(PlayDial.on_rim(0, 0.5, 1.0).is_equal_approx(Vector2(-1, 0)) and PlayDial.on_rim(1, 0.5, 1.0).is_equal_approx(Vector2(1, 0)), "decks mirror each other")
+
+
+func _test_judging() -> void:
+	for case in [[0.0, true], [0.3, true], [-0.3, true], [0.4, false], [-0.4, false]]:
+		var chart := _sample([], [{pace = 0, beat = 8, deck = 1}])
+		var controls := Controls.new()
+		var session := Session.new(chart, controls)
+		session.update(7.0, FRAME)
+		controls.decks[1].struck = true
+		session.update(8.0 + case[0], FRAME)
+		controls.decks[1].struck = false
+		session.update(9.0, FRAME)
+		_check((session.strikes[chart.strikes[0]] == Session.Line.CAUGHT) == case[1], "a press %.1f beats off is a hit: %s" % case)
+	var chart := _sample([])
+	chart.hits[0] = {"drums": {4.0: true, 6.0: true}}
+	var controls := Controls.new()
+	var session := Session.new(chart, controls)
+	session.update(5.0, FRAME)
+	controls.decks[0].knob = 2
+	session.update(7.0, FRAME)
+	_check(session.lines[0] == {4.0: Session.Line.CAUGHT, 6.0: Session.Line.MISSED}, "a line needs the matching knob")
+	controls.decks[0].wheel = 0.75
+	_check(is_zero_approx(session.overlap(0)), "a port on the wrong stems does not match")
+	_check(session.stem_open(0, 2) == 1.0 and session.stem_open(0, 0) == 0.0, "the port decides which stems are heard")
+
+
+func _test_controls() -> void:
+	var controls := PlayerControls.new()
+	controls.reset(_sample([]))
+	var press := InputEventJoypadButton.new()
+	press.pressed = true
+	press.button_index = JOY_BUTTON_DPAD_RIGHT
+	controls.note(press)
+	press.button_index = JOY_BUTTON_RIGHT_STICK
+	controls.note(press)
+	controls.poll(0.0, FRAME)
+	_check(controls.decks[0].knob == 2 and controls.decks[1].struck and not controls.decks[0].struck, "buttons reach the right deck")
+	controls.poll(0.0, FRAME)
+	_check(controls.decks[0].knob == 2 and not controls.decks[1].struck, "a press counts once")
+	_test_stick()
+	_test_board()
+	_test_turntables()
+
+
+class FakeLine extends RefCounted:
+	var linked := true
+	var sent: Array[PackedByteArray] = []
+	func send(bytes: PackedByteArray) -> void: sent.append(bytes)
+	func is_linked() -> bool: return linked
+
+
+## The bytes are the ones the Pico's firmware expects, see firmware/pico/src/pc_protocol.h.
+func _test_turntables() -> void:
+	if OS.get_name() == "Windows":
+		_check(ClassDB.class_exists("BoardHid"), "the USB line to the board loads")
+		var real := Turntables.new()
+		real.connect_board()
+		OS.delay_msec(200)
+		_check(not real.is_linked(), "it looks for a board and finds none")
+		real.disconnect_board()
+	var tables := Turntables.new()
+	tables.spin()
+	tables.update()
+	_check(not tables.shake(0, Turntables.STRIKE), "no board, so the gamepad rumbles")
+	var line := FakeLine.new()
+	tables.connect_board(line)
+	tables.speed = 0.5
+	tables.resistance = 0.25
+	tables.update()
+	_check(line.sent.is_empty(), "nothing is sent before a level starts")
+	tables.spin()
+	tables.update()
+	_check(line.sent.size() == 1 and line.sent[0].size() == 64, "a spinning board gets messages")
+	_check(line.sent[0].hex_encode().begins_with("e0444a010102010000003f0000803e" + "0000000000000000"), "header, motors on, left platter")
+	_check(line.sent[0].decode_float(27) == 0.5 and line.sent[0][26] == 1, "right platter")
+	tables.update()
+	_check(line.sent.size() == 1, "messages are spaced out")
+	OS.delay_msec(Turntables.SEND_EVERY_MS)
+	_check(tables.shake(1, Turntables.STRIKE), "a board shakes its platter")
+	tables.update()
+	var shaken: PackedByteArray = line.sent[-1]
+	_check(shaken[25] == 0 and shaken[45] != 0, "only the platter that hit shakes")
+	_check(is_equal_approx(shaken.decode_float(35), 0.7) and shaken.decode_float(39) == 80.0 and shaken.decode_u16(43) == 70, "how it shakes")
+	tables.stop()
+	_check(line.sent[-1].slice(5) == PackedByteArray(range(59).map(func(_i: int) -> int: return 0)), "stopping is all zeros")
+	var count := line.sent.size()
+	OS.delay_msec(Turntables.SEND_EVERY_MS)
+	tables.update()
+	_check(line.sent.size() == count, "a stopped board is left alone")
+	tables.motors = false
+	tables.spin()
+	tables.update()
+	_check(line.sent.size() == count and not tables.shake(0, Turntables.STRIKE), "motors can be switched off")
+	tables.motors = true
+	line.linked = false
+	tables.spin()
+	_check(not tables.shake(0, Turntables.STRIKE), "an unplugged board leaves it to the gamepad")
+
+
+## A thumbstick springs back, so what it set must stay.
+func _test_stick() -> void:
+	_check(PlayerControls.shape(Vector2(0.15, -0.2)) == Vector2.ZERO, "a resting stick does nothing")
+	_check(PlayerControls.shape(Vector2(0.9, 0.35)).y == 0.0, "a slightly tilted stick only turns")
+	var tilted := PlayerControls.shape(Vector2(0.7, 0.7))
+	_check(tilted.x > 0.0 and tilted.y > 0.0, "a diagonal stick does both")
+	var controls := PlayerControls.new()
+	controls.reset(_sample([]))
+	for deck in controls.decks:
+		deck.wheel = 0.5
+		deck.slider = 0.5
+	var before := [controls.decks[0].slider, controls.decks[1].wheel]
+	for step in 12:
+		controls.read_stick(0, Vector2(1, 0), 0.0, FRAME)
+		controls.read_stick(1, Vector2(1, 0), 0.0, FRAME)
+	_check(controls.decks[0].wheel > 0.6 and controls.decks[1].wheel < 0.4, "right turns clockwise: left port up, right port down")
+	_check(controls.decks[0].slider == before[0], "turning leaves the width alone")
+	var turned := controls.decks[0].wheel
+	for step in 12:
+		controls.read_stick(0, Vector2(0, 1), 0.0, FRAME)
+	var wide := controls.decks[0].slider
+	_check(wide > before[0] + 0.1 and controls.decks[0].wheel == turned, "up opens the port and doesn't turn it")
+	controls.read_stick(0, Vector2.ZERO, 0.0, FRAME)
+	_check(controls.decks[0].slider == wide and controls.decks[0].wheel == turned, "both stay when the stick is let go")
+
+
+## The board's slider and knob stay where they are put; its turntable sends a speed.
+func _test_board() -> void:
+	var controls := PlayerControls.new(true)
+	controls.reset(_sample([]))
+	controls.decks[0].wheel = 0.2
+	for case in [[-1.0, 0.0], [0.0, 0.5], [1.0, 1.0]]:
+		for step in 30:
+			controls.read_board(0, Vector2(0.0, case[0]), 0, FRAME)
+		_check(absf(controls.decks[0].slider - case[1]) < 0.01, "slider at %.1f opens the port to %.1f" % case)
+	_check(controls.decks[0].wheel == 0.2, "the slider never turns the port")
+	for step in 30: # half a second at 110 degrees per second
+		controls.read_board(0, Vector2(110.0 / PlayerControls.BOARD_TURN, 1.0), 1, FRAME)
+	_check(absf(controls.decks[0].wheel - 0.7) < 0.01 and controls.decks[0].slider > 0.99, "the port turns as far as the turntable")
+	_check(controls.decks[0].knob == 2, "knob held right is high")
+	controls.read_board(0, Vector2(0, 1), 0, FRAME)
+	_check(controls.decks[0].knob == 1, "knob in the middle is medium")
+
+
+func _test_arrivals() -> void:
+	for case in [[0.75, 1], [0.25, 0]]:
+		var chart := _sample([_move(0, "wheel", 0.75)])
+		var controls := Controls.new()
+		var session := Session.new(chart, controls)
+		var heard: Array[float] = []
+		session.arrived.connect(func(_deck: int, _control: String) -> void: heard.append(session.beat))
+		controls.decks[0].wheel = case[0]
+		for step in 200:
+			session.update(14.0 + step * 0.02, FRAME)
+		_check(heard.size() == case[1] and (heard.is_empty() or absf(heard[0] - 16.0) < 0.03), "a move that is done in time sounds once, on its beat: %s" % [heard])
+
+
+func _test_strays() -> void:
+	for both in [true, false]:
+		var session := Session.new(_sample([_move(0, "wheel", 0.75), _move(1, "wheel", 0.75)]), Controls.new(), both)
+		var heard := []
+		session.arrived.connect(func(deck: int, _control: String) -> void: heard.append([deck, true]))
+		session.strayed.connect(func(deck: int, _control: String) -> void: heard.append([deck, false]))
+		session.update(16.0, FRAME)
+		session.update(18.0, FRAME)
+		_check(heard == ([[0, false], [1, false]] if both else [[0, false]]), "a missed move is told once, and only for the player's decks: %s" % [heard])
+
+
+func _test_mixer() -> void:
+	var chart := _sample([_move(0, "wheel", 0.75)])
+	var session := Session.new(chart, Controls.new())
+	session.controls.decks[0].slider = 0.0
+	session.update(20.0, FRAME)
+	_check(Session.port_open(session.written.decks[0], 2) == 1.0 and session.stem_open(0, 2) == 0.0, "the music follows the chart, whatever the player does")
+	_check(StemMixer.stem_gain(0.0) == 0.0 and StemMixer.stem_gain(1.0) == 1.0, "a stem goes from silent to full")
+
+
+## Follows the chart a tenth of a second late, like a person reacting.
+class LateControls extends AutoControls:
+	func poll(beat: float, delta: float) -> void:
+		super.poll(beat - 0.1 * _chart.bpm / 60.0, delta)

@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[ext_resource type="PackedScene" path="res://stage/stage.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://worlds/crystal/crystal_world.tscn" id="3"]
+
+[ext_resource type="Script" path="res://stage/annotations.gd" id="4"]
+
+[ext_resource type="Script" path="res://stage/sharpness.gd" id="5"]
+[ext_resource type="Shader" path="res://stage/sharpen.gdshader" id="6"]
+
+[sub_resource type="ShaderMaterial" id="sharpen"]
+shader = ExtResource("6")
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Stage" parent="." instance=ExtResource("2")]
+
+[node name="CrystalWorld" parent="." instance=ExtResource("3")]
+
+[node name="Sharpness" type="Node" parent="."]
+script = ExtResource("5")
+
+[node name="Finish" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="Sharpen" type="ColorRect" parent="Finish"]
+material = SubResource("sharpen")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="Annotations" type="Control" parent="Overlay"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("4")
+
+[node name="Readout" type="Label" parent="Overlay"]
+offset_left = 16.0
+offset_top = 10.0
+theme_override_colors/font_color = Color(0.1, 0.1, 0.14, 0.7)
+theme_override_font_sizes/font_size = 16

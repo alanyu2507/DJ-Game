@@ -1,0 +1,8 @@
+[configuration]
+
+entry_symbol = "board_hid_init"
+compatibility_minimum = "4.5"
+
+[libraries]
+
+windows.x86_64 = "bin/board_hid.windows.x86_64.dll"

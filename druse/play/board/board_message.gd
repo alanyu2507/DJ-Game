@@ -1,0 +1,48 @@
+class_name BoardMessage
+extends RefCounted
+## What the game asks of the board's two turntables, as the Pico reads it: DualSense feature
+## report 0xE0. The layout is Request in firmware/pico/src/pc_protocol.h.
+
+const REPORT := 0xE0
+const VERSION := 1
+const PLATTERS := 1
+const ENABLE_MOTORS := 0x02
+const SPIN := 0x01
+const SIZE := 64
+const PLATTER_AT := [6, 26]
+
+class Platter:
+	## Turns per second, clockwise.
+	var speed := 0.0
+	## 0 to 1 of what the STM32 allows.
+	var resistance := 0.0
+	var strength := 0.0
+	var hertz := 0.0
+	var milliseconds := 0
+	## A new number starts a new vibration.
+	var vibration := 0
+
+
+## With motors false everything is zero, which means idle.
+static func pack(motors: bool, platters: Array[Platter]) -> PackedByteArray:
+	var bytes := PackedByteArray()
+	bytes.resize(SIZE)
+	bytes[0] = REPORT
+	bytes[1] = "D".unicode_at(0)
+	bytes[2] = "J".unicode_at(0)
+	bytes[3] = VERSION
+	bytes[4] = PLATTERS
+	if not motors:
+		return bytes
+	bytes[5] = ENABLE_MOTORS
+	for deck in 2:
+		var at: int = PLATTER_AT[deck]
+		var platter := platters[deck]
+		bytes[at] = SPIN if platter.speed != 0.0 else 0
+		bytes.encode_float(at + 1, platter.speed)
+		bytes.encode_float(at + 5, platter.resistance)
+		bytes.encode_float(at + 9, platter.strength)
+		bytes.encode_float(at + 13, platter.hertz)
+		bytes.encode_u16(at + 17, platter.milliseconds)
+		bytes[at + 19] = platter.vibration
+	return bytes

@@ -1,3 +1,7 @@
 .godot/
 build/
 *.tmp
+override.cfg
+# Songs that belong to someone else: they stay on the players' own computers
+druse/play/levels/songs/
+__pycache__/
