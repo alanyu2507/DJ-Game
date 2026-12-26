@@ -19,6 +19,10 @@ const PACE_TIME: Array[float] = [1.25, 1.0, 0.75]
 const CLOSED := 0.04
 ## Beats after the last bar in which the music fades.
 const OUTRO := 3.0
+## Seconds a hand gets at least for each segment of a turn, which is an eighth of the turntable.
+const TURN_TIME := 0.2
+## Segments in one turn at most: half the turntable, as far as a hand goes without letting go.
+const TURN_MOST := 4
 const _SMALL := 1e-6
 
 class Move:
@@ -26,7 +30,13 @@ class Move:
 	var control: String
 	var start: float
 	var end: float
+	## For the wheel the lower end of the port, for the slider its width, both on segments.
+	var from: float
 	var to: float
+	## The lower end of the port once a wheel or slider move is over.
+	var low: float
+	## As written in the level: the middle of the port for the wheel. Only the music of a mix uses it.
+	var composed: float
 	var cue: String
 
 class Strike:
@@ -39,6 +49,8 @@ class Gap:
 	var end: float
 	var turns: bool
 
+## Equal parts of each deck's rim, see Segments.
+var segments := 8
 var bpm := 120.0
 var length := 0.0
 ## Beats of music before beat 0, for getting the hands in place.
@@ -50,6 +62,8 @@ var stem_names := STEM_NAMES
 var holds: Array = []
 ## Per deck: { song, artist, stems: { name: path }, start: { wheel, slider, knob } }
 var decks: Array = []
+## Per deck, where the port's lower end, its width and the knob start, on segments.
+var starts: Array[Dictionary] = []
 var moves: Array[Move] = []
 var strikes: Array[Strike] = []
 ## Beats on which the full beat comes in.
@@ -62,6 +76,8 @@ var levels: Array = []
 var level_rate := 4
 
 var _by_control: Array[Dictionary] = [{}, {}]
+## Per deck, the moves that take the port's lower end somewhere else, in order of their end.
+var _shifts: Array = [[], []]
 var _gaps: Array = [[], []]
 
 
@@ -97,6 +113,7 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 	if chart.track and chart.levels.size() == 1: # both decks follow the same song
 		chart.levels.append(chart.levels[0])
 		chart.hits[1] = chart.hits[0]
+	chart.segments = Segments.COUNTS[pace]
 	var own: Dictionary = data.paces[pace] if data.has("paces") else data
 	var stretch := 1.0 if data.has("paces") else PACE_TIME[pace]
 	for row in own.moves:
@@ -108,6 +125,7 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 		move.end = row.bar * BEATS_PER_BAR
 		move.start = move.end - row.takes * stretch * BEATS_PER_BAR
 		move.to = row.to
+		move.composed = row.to
 		move.cue = row.cue
 		chart.moves.append(move)
 	for row in own.strikes:
@@ -117,8 +135,75 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 		strike.deck = int(row.deck)
 		strike.beat = row.beat
 		chart.strikes.append(strike)
+	chart._put_on_segments()
 	chart._index()
 	return chart
+
+
+## Puts the ports on segments, with the same rules as in the player's hands. A song's level is
+## written for them. A mix is composed freely, so there each turn goes at least one segment the
+## way it was meant to. A move that has no room left is dropped.
+func _put_on_segments() -> void:
+	# A width that is there first decides how far a turn can go
+	moves.sort_custom(func(a: Move, b: Move) -> bool: return a.end < b.end or (a.end == b.end and a.control < b.control))
+	var stuck: Array[Move] = []
+	for deck in 2:
+		var start: Dictionary = decks[deck].start
+		var own := moves.filter(func(move: Move) -> bool: return move.deck == deck)
+		var open: bool = start.slider > CLOSED
+		var size := Segments.size_of(start.slider if open else _next_width(own, 0), segments)
+		var port := Segments.Port.new(segments, Segments.low_of(start.wheel, size, segments), size if open else 1)
+		var knob := int(start.knob)
+		starts.append({wheel = port.low / float(segments), slider = port.size / float(segments) if open else 0.0, knob = knob})
+		var composed: float = start.wheel
+		for i in own.size():
+			var move: Move = own[i]
+			if move.control == "knob":
+				move.from = knob
+				knob = int(move.to)
+				continue
+			var before := port.low
+			if move.control == "wheel":
+				size = port.size if open else Segments.size_of(_next_width(own, i), segments)
+				var goal := Segments.low_of(move.composed, size, segments)
+				if not track:
+					goal = _reachable(before, goal, signf(move.composed - composed), move)
+				port.turn(goal - before)
+				composed = move.composed
+				move.from = before / float(segments)
+				move.to = port.low / float(segments)
+			else:
+				move.from = port.size / float(segments) if open else 0.0
+				size = Segments.size_of(move.composed, segments)
+				if not track and open and size == port.size:
+					size += int(signf(move.composed - move.from))
+				if not open: # clearly wider than the one segment that the hand rests on
+					size = maxi(size, 2)
+				open = move.composed > CLOSED
+				port.resize(size if open else 1)
+				move.to = port.size / float(segments) if open else 0.0
+			move.low = port.low / float(segments)
+			if is_equal_approx(move.to, move.from):
+				stuck.append(move)
+			elif port.low != before:
+				_shifts[deck].append(move)
+	moves = moves.filter(func(move: Move) -> bool: return not stuck.has(move))
+
+
+## The width with which a closed deck opens after its move i.
+func _next_width(own: Array, i: int) -> float:
+	for j in range(i, own.size()):
+		if own[j].control == "slider" and own[j].composed > CLOSED:
+			return own[j].composed
+	return 0.0
+
+
+## Where a turn of a mix goes: the way it was meant to, and not farther than a hand can turn in its time.
+func _reachable(from: int, goal: int, way: float, move: Move) -> int:
+	var most := clampi(floori(seconds(move.end - move.start) / TURN_TIME), 1, TURN_MOST)
+	if (goal - from) * way <= 0.0:
+		return from + int(way)
+	return from + clampi(goal - from, -most, most)
 
 
 func _index() -> void:
@@ -148,22 +233,43 @@ func moves_of(deck: int, control: String) -> Array:
 	return _by_control[deck][control]
 
 
-## Where the mix wants the wheel or slider. Moves ease in and out.
+## Where the wheel or slider should be: the port's lower end, or its width. Moves ease in and out.
 func target(deck: int, control: String, beat: float) -> float:
+	var value: float = starts[deck][control]
+	var by_wheel := control == "wheel"
+	for move: Move in _shifts[deck] if by_wheel else _by_control[deck][control]:
+		var to := move.low if by_wheel else move.to
+		if beat >= move.end:
+			value = to
+			continue
+		if beat > move.start:
+			value = lerpf(value, to, smoothstep(move.start, move.end, beat))
+		break
+	return value
+
+
+## The same as the mix was composed, before it was put on segments: the port's middle, or its width.
+func composed(deck: int, control: String, beat: float) -> float:
 	var value: float = decks[deck].start[control]
 	for move: Move in _by_control[deck][control]:
 		if beat >= move.end:
-			value = move.to
+			value = move.composed
 			continue
 		if beat > move.start:
-			value = lerpf(value, move.to, smoothstep(move.start, move.end, beat))
+			value = lerpf(value, move.composed, smoothstep(move.start, move.end, beat))
 		break
 	return value
 
 
 ## The part of the rim the deck should be open on, as [from, to].
 func opening(deck: int, beat: float) -> Vector2:
-	return span(target(deck, "wheel", beat), target(deck, "slider", beat))
+	var low := target(deck, "wheel", beat)
+	return Vector2(low, minf(low + target(deck, "slider", beat), 1.0))
+
+
+## Nothing of the deck should be heard, so its hand may rest.
+func closed(deck: int, beat: float) -> bool:
+	return target(deck, "slider", beat) <= CLOSED
 
 
 static func span(wheel: float, slider: float) -> Vector2:
@@ -172,21 +278,25 @@ static func span(wheel: float, slider: float) -> Vector2:
 
 ## Knob position needed by the line that lands at this beat.
 func knob_at(deck: int, beat: float) -> int:
-	var value: int = int(decks[deck].start.knob)
+	var value: int = int(starts[deck].knob)
 	for move: Move in _by_control[deck].knob:
 		if move.end <= beat + _SMALL:
 			value = int(move.to)
 	return value
 
 
-## The stem that sets the rhythm of a deck's falling lines: the drums if they are open,
-## else the clearest other part. "" when the deck is closed.
+## The stem that sets the rhythm of a deck's falling lines: the one that is most open, the
+## drums first. "" when the deck is closed.
 func leading_stem(deck: int, beat: float) -> String:
 	var open := opening(deck, beat)
+	var best := ""
+	var most := CLOSED
 	for i: int in [1, 2, 3, 0]:
-		if minf(open.y, (i + 1) * 0.25) - maxf(open.x, i * 0.25) > 0.125:
-			return STEMS[i]
-	return ""
+		var part := minf(open.y, (i + 1) * 0.25) - maxf(open.x, i * 0.25)
+		if part > most + 0.001:
+			most = part
+			best = STEMS[i]
+	return best
 
 
 ## Beats in [from, to) on which a line lands: the hits you can hear on the deck, except

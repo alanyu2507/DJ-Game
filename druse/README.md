@@ -9,27 +9,66 @@ Import `druse/project.godot` and press F5. `main.tscn` is the earlier look test,
 
 | Control | What it does | Left deck | Right deck | Keys left | Keys right |
 | --- | --- | --- | --- | --- | --- |
-| Turntable | Turns the port around the dial, right is clockwise | Left stick left / right | Right stick left / right | A D | J L |
-| Slider | How wide the port opens | Left stick up / down | Right stick up / down | S W | K I |
+| Turntable | Moves the port from segment to segment, right is clockwise | Left stick left / right | Right stick left / right | A D | J L |
+| Slider | Grows the port at its upper end, one segment at a time | Left stick up / down | Right stick up / down | S W | K I |
 | Knob | Low, medium, high: match the falling lines | D-pad left / right | Square / Circle | Q E | U O |
 | Button | Hit the bright bars | Left stick press (L3) | Right stick press (R3) | F | H |
 
 In the menu the left knob changes the level, the right knob the pace, the left button the decks, and the
 right button plays, so a board with only these controls can do everything. Holding both buttons pauses;
-then the right one resumes and the left one leaves. A DualSense can also use Cross to play, Triangle to
+then the right one resumes and the left one leaves. (That is a side of the game; on the board it is the control
+across from it.) A DualSense can also use Cross to play, Triangle to
 watch, Options for help or pause, and Create for background detail. On the keyboard: Enter, T, H, Space, G.
 Tab shows the frame rate.
 
 "Controller" in the menu (touchpad or C, remembered) says how to read the sticks:
 
-- **Gamepad**: the sticks spring back, so they push the port and its width, which stay when let go.
-- **Board**: a custom board that shows up as a DualSense with the mapping above. Sideways is the turntable's
-  speed, a full stick being 360 degrees per second and the middle standing still. Up / down is the slider's
-  position itself, bottom closed and top open. The knob holds D-pad left or Square for low, D-pad right or
-  Circle for high, and nothing for medium.
+- **Gamepad**: the sticks spring back, so a push moves the port or its width one step, and more while it is held.
+- **Board**: a custom board that shows up as a DualSense with the mapping above, where each turntable goes with
+  the slider, knob and button of the opposite side. Sideways is how far the hand has turned the turntable: a
+  full turn goes once through the 256 readings and starts over, and it rests while only the motor turns it.
+  Every eighth of a turn moves the port one segment, and the board makes the hand feel a click there. Up / down is the slider's position itself. The knob holds
+  D-pad left or Square for low, D-pad right or Circle for high, and nothing for medium.
+
+### Segments
+
+Each half's rim is split into equal segments: 4 at slow, 6 at club, 8 at peak (`play/chart/segments.gd`). The
+port covers one or more in a row, at most three quarters of the rim, and always lies on it as a whole. It grows
+at its upper end and gets narrower there too. At the very top it moves down one segment to grow. The slider has
+to go clearly past the edge of a step to leave it, so a shaky reading moves nothing (`play/controls/player_controls.gd`).
+
+Charts are put on segments when they load, with turns that a hand can make: at most half a turn, and 0.2 seconds
+for each eighth. `tools/build_song.py` already writes such moves. The mixes are composed freely, and their music
+keeps following what was composed.
+
+### Motorized turntables
+
+In Board mode the game also drives the board's turntables (`play/board/turntables.gd`): they spin while
+someone plays and stop in the pause, the menu and a watched game. A turntable hums for as long as its port
+cuts both lasers, and a hit shakes it much harder. These keys change them, also during a level, and the values are remembered:
+
+| Key | What it does |
+| --- | --- |
+| M | Motors on or off, or restart them after they stopped by themselves |
+| - and = | Resistance on top of what is tuned into the STM32, which is where it starts |
+| [ and ] | Speed, 3 to 60 rpm |
+
+If the game stutters, the board stops the motors, and they start again by themselves if it lasted less than a
+second. Otherwise a motor that stopped by itself stays off until the player restarts it, as the STM32 demands:
+after a fault, a longer freeze of the game or a pulled cable. The game says which one stopped. M, or pausing and resuming, restarts
+it; that switches both off for a moment, because they share one switch. Tab shows what each one is doing.
+The exported game also writes `druse-log.txt` next to `Druse.exe` (`play/board/play_log.gd`), with every change of
+the motors, every stutter and the frame rate.
+
+A DualSense has no command for this, so the game sends the board feature report 0xE0
+(`play/board/board_message.gd`, and `firmware/pico/README.md` for the other end). It goes through a small
+Windows library, `play/board/native/`; its `SConstruct` says how to rebuild it. Godot reports the library as
+missing on other systems, which is harmless: hits then rumble as on any gamepad. The library must stay
+next to `Druse.exe`.
 
 The scene is drawn larger than the window when the graphics card has time to spare, then
 shrunk (`stage/sharpness.gd`). Keys 1 to 4 fix that at 1x, 1.25x, 1.5x or 2x; 0 is automatic.
+Each change stops the picture for a moment, so during a level it only goes down, when the graphics card can't keep up.
 
 ## How a level works
 
@@ -148,6 +187,7 @@ level and measure it, see `tests/check_flashes.py`.
 
 - `play/`: the game. `world.gd`, `live.gd`, `palette.gd` are what a level's world builds on. `chart/` level data and rules, `controls/` input (a new controller is a new
   subclass of `Controls`), `sound/` the music and hit sounds, `dial/` the glass you play on, `session.gd` scoring.
+- `play/board/`: the motorized turntables of the DJ board.
 - `stage/`: shared by every world. Studio light, backdrop, glass dial (`glass.gdshader`) and fine print.
 - `worlds/crystal/`: the amethyst scenery only. `crystal_ring.tscn` is its layout for play, `crystal_world.tscn` for the look test.
 - `worlds/ink/`: ink hands and wings on white paper. The pipeline is described at the top of `ink_world.gd`.

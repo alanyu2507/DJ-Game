@@ -32,6 +32,7 @@ uniform vec4 stem_hues[4] : source_color;
 const int MAX_BLOCKS = 16;
 const int MAX_MARKS = 40;
 const int MAX_LINES = 32;
+uniform int segments = 8; // equal parts of each half's rim, see play/chart/segments.gd
 uniform float beat = 0.0;
 uniform float beats_shown = 8.0;
 uniform vec4 blocks[MAX_BLOCKS]; // from, to (plus 2 on the right deck), inner radius, outer radius
@@ -276,6 +277,16 @@ void draw_half(vec2 p, float pixel, inout vec3 glow, inout float veil, inout vec
 		glow += accent * next.z * (exp(-max(e, 0.0) * 22.0) * 0.55 * next.w + exp(-max(d, 0.0) * 30.0) * 0.18);
 		veil *= 1.0 - max(whole * 0.4, full) * next.z;
 		notes.y = max(notes.y, whole * next.z); // keeps caustics from drowning it
+	}
+
+	// The segments: fine cuts from the middle to the rim, clearest where the port moves
+	float share = (angle - RIM_FROM) / RIM_SPAN;
+	if (share > -0.02 && share < 1.02) {
+		float cut = ray(r, angle, floor(share * float(segments) + 0.5) / float(segments));
+		float near_rim = smoothstep(0.55, 0.88, r);
+		float line = fill(cut - mix(0.0010, 0.0022, near_rim), pixel) * smoothstep(INNER, INNER + 0.1, r) * smoothstep(0.985, 0.975, r);
+		glow *= 1.0 - 0.60 * line * notes.y;
+		glow += edge_light * line * mix(0.06, 0.34, near_rim) * (1.0 - 0.8 * notes.y);
 	}
 
 	// A strike floods the whole piece

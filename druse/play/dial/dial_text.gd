@@ -8,28 +8,29 @@ const PACES: Array[String] = ["Slow", "Club", "Peak"]
 const DECKS: Array[String] = ["Left only", "Both"]
 const CONTROLLERS: Array[String] = ["Gamepad", "Board"]
 const PAD_HELP := [
-	["Left stick left / right", "turn the port to the lasers", "Left stick up / down", "open and close it", "D-pad left / right", "knob, match the falling lines", "Press left stick (L3)", "strike when the bar is in the box"],
-	["Right stick left / right", "turn the port to the lasers", "Right stick up / down", "open and close it", "Square / Circle", "knob, match the falling lines", "Press right stick (R3)", "strike when the bar is in the box"],
+	["Left stick left / right", "move the bar to the lasers, one segment at a time", "Left stick up / down", "make the bar one segment wider or narrower", "D-pad left / right", "knob, match the falling lines", "Press left stick (L3)", "strike when the bar is in the box"],
+	["Right stick left / right", "move the bar to the lasers, one segment at a time", "Right stick up / down", "make the bar one segment wider or narrower", "Square / Circle", "knob, match the falling lines", "Press right stick (R3)", "strike when the bar is in the box"],
 ]
+## The board is played with crossed hands: a turntable goes with the controls across from it.
 const BOARD_HELP := [
-	["Left turntable", "turn the port to the lasers", "Left slider", "open and close it", "Left knob", "knob, match the falling lines", "Left button", "strike when the bar is in the box"],
-	["Right turntable", "turn the port to the lasers", "Right slider", "open and close it", "Right knob", "knob, match the falling lines", "Right button", "strike when the bar is in the box"],
+	["Left turntable", "hold and turn: the bar moves one segment per eighth of a turn", "Right slider", "make the bar one segment wider or narrower", "Right knob", "knob, match the falling lines", "Right button", "strike when the bar is in the box"],
+	["Right turntable", "hold and turn: the bar moves one segment per eighth of a turn", "Left slider", "make the bar one segment wider or narrower", "Left knob", "knob, match the falling lines", "Left button", "strike when the bar is in the box"],
 ]
 const KEY_HELP := [
-	["A  D", "turn the port to the lasers", "S  W", "open and close it", "Q  E", "knob, match the falling lines", "F", "strike when the bar is in the box"],
-	["J  L", "turn the port to the lasers", "K  I", "open and close it", "U  O", "knob, match the falling lines", "H", "strike when the bar is in the box"],
+	["A  D", "move the bar to the lasers, one segment at a time", "S  W", "make the bar one segment wider or narrower", "Q  E", "knob, match the falling lines", "F", "strike when the bar is in the box"],
+	["J  L", "move the bar to the lasers, one segment at a time", "K  I", "make the bar one segment wider or narrower", "U  O", "knob, match the falling lines", "H", "strike when the bar is in the box"],
 ]
 ## The menu's keys on a gamepad, on the DJ board and on the keyboard.
 const MENU_KEYS := {
-	level = [["D-pad left", "D-pad right"], ["Left knob", "Left knob"], ["Left", "Right"]],
-	pace = ["Square / Circle", "Right knob", "Up / Down"],
-	decks = ["L3", "Left button", "B"],
-	play = ["Cross", "Right button", "Enter"],
+	level = [["D-pad left", "D-pad right"], ["Right knob", "Right knob"], ["Left", "Right"]],
+	pace = ["Square / Circle", "Left knob", "Up / Down"],
+	decks = ["L3", "Right button", "B"],
+	play = ["Cross", "Left button", "Enter"],
 	watch = ["Triangle", "T", "T"],
 	help = ["Options", "H", "H"],
 	board = ["Touchpad", "C", "C"],
-	resume = ["R3", "Right button", "Space"],
-	leave = ["L3", "Left button", "Backspace"],
+	resume = ["R3", "Left button", "Space"],
+	leave = ["L3", "Right button", "Backspace"],
 }
 
 var camera: Camera3D
@@ -50,6 +51,8 @@ var night := 0.0
 var has_pad := false
 ## The gamepad is the DJ board, see PlayerControls.
 var board := false
+## Turntables that wait for the player to restart them: [left, right]
+var stopped: Array[bool] = [false, false]
 ## Shown above the menu after a play-through: [headline, detail]
 var result: Array[String] = []
 ## Clickable words of the menu: name -> Rect2
@@ -82,6 +85,7 @@ func _draw() -> void:
 	else:
 		_draw_stems()
 		_draw_cue()
+		_draw_stopped()
 	if paused:
 		_draw_pause()
 	if paused or (in_menu and show_help):
@@ -153,6 +157,16 @@ func _draw_cue() -> void:
 		words += "  %d" % wait
 	_cushion(_at(0, -1.085), SERIF.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(0.062 * _unit)).x, shown)
 	_label(SERIF, words, _at(0, -1.105), 0.062, shown)
+
+
+## Over the glass, where the cue never is. Pausing and resuming also restarts them.
+func _draw_stopped() -> void:
+	if not stopped.has(true):
+		return
+	var which := "Both turntables" if stopped[0] and stopped[1] else ("Left turntable" if stopped[0] else "Right turntable")
+	var words := "%s stopped.  Press M to restart" % which
+	_cushion(_at(0, 1.10), SERIF.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(0.062 * _unit)).x, 1.0)
+	_label(SERIF, words, _at(0, 1.08), 0.062)
 
 
 func _wrap(words: String, letter: float, width: float) -> Array[String]:
