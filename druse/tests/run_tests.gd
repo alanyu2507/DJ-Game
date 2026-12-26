@@ -230,6 +230,7 @@ func _test_turntables() -> void:
 	var line := FakeLine.new()
 	tables.connect_board(line)
 	tables.speed = 0.5
+	_check(tables.resistance == 0.0, "platters start with the feel tuned into the STM32")
 	tables.resistance = 0.25
 	tables.update()
 	_check(line.sent.is_empty(), "nothing is sent before a level starts")

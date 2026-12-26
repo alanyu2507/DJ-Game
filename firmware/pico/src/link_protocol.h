@@ -65,7 +65,7 @@ typedef struct {
 typedef struct {
     uint8_t flags;            // PLATTER_SPIN
     float targetVelocity;     // turns per second (33 1/3 rpm = 0.556)
-    float resistance;         // 0.0-1.0 of the STM32's limit
+    float resistance;         // 0.0 = the STM32's tuned default, up to 1.0 adds to it
     float vibrationStrength;  // 0.0-1.0 of the STM32's limit
     float vibrationHz;
     uint16_t vibrationMs;     // duration

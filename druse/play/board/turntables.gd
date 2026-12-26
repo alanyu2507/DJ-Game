@@ -7,8 +7,8 @@ extends RefCounted
 const SPEED := 33.333 / 60.0
 const SPEED_STEP := 0.05
 const MAX_SPEED := 1.5
-## How hard the platters are to turn, 0 to 1.
-const RESISTANCE := 0.3
+## Added to the feel that is tuned into the STM32, 0 to 1. At 0 the platters feel as tuned.
+const RESISTANCE := 0.0
 const RESISTANCE_STEP := 0.05
 
 ## [strength 0 to 1, hertz, milliseconds]
@@ -100,15 +100,16 @@ func change_resistance(steps: int) -> void:
 func use_settings(settings: ConfigFile) -> void:
 	motors = settings.get_value(SECTION, "motors", true)
 	speed = clampf(settings.get_value(SECTION, "speed", SPEED), 0.0, MAX_SPEED)
-	resistance = clampf(settings.get_value(SECTION, "resistance", RESISTANCE), 0.0, 1.0)
+	resistance = clampf(settings.get_value(SECTION, "extra_resistance", RESISTANCE), 0.0, 1.0)
 
 
 func write_settings(settings: ConfigFile) -> void:
 	settings.set_value(SECTION, "motors", motors)
 	settings.set_value(SECTION, "speed", speed)
-	settings.set_value(SECTION, "resistance", resistance)
+	settings.set_value(SECTION, "extra_resistance", resistance)
 
 
 func describe() -> String:
-	return "board %s   turntables %s   %.1f rpm   resistance %d%%" % [
-		"connected" if is_linked() else "not found", "on" if motors else "off", speed * 60.0, roundi(resistance * 100.0)]
+	return "board %s   turntables %s   %.1f rpm   resistance %s" % [
+		"connected" if is_linked() else "not found", "on" if motors else "off", speed * 60.0,
+		"as tuned" if is_zero_approx(resistance) else "tuned + %d%%" % roundi(resistance * 100.0)]

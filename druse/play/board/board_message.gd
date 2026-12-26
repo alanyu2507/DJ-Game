@@ -14,7 +14,7 @@ const PLATTER_AT := [6, 26]
 class Platter:
 	## Turns per second, clockwise.
 	var speed := 0.0
-	## 0 to 1 of what the STM32 allows.
+	## 0 is the feel tuned into the STM32, up to 1 adds to it.
 	var resistance := 0.0
 	var strength := 0.0
 	var hertz := 0.0

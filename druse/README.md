@@ -37,7 +37,7 @@ them, also during a level, and the values are remembered:
 | Key | What it does |
 | --- | --- |
 | M | Motors on or off |
-| - and = | Resistance |
+| - and = | Resistance on top of what is tuned into the STM32, which is where it starts |
 | [ and ] | Speed |
 
 A DualSense has no command for this, so the game sends the board feature report 0xE0
