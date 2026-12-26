@@ -33,7 +33,8 @@ STATUS_FIELDS = ("magic version flags uptime_ms received lost corrupted uart_err
                  "flags_l flags_r centivolts slowest_loop_us hand_l hand_r").split()
 FLAG_NAMES = {0x01: "STM32 alive", 0x02: "STM32 hears us", 0x04: "game alive", 0x08: "MOTORS ENABLED",
               0x10: "restarted by watchdog"}
-PLATTER_FLAG_NAMES = {0x01: "online", 0x02: "encoder ok", 0x04: "motor on", 0x08: "NEEDS RESTART"}
+PLATTER_FLAG_NAMES = {0x01: "online", 0x02: "encoder ok", 0x04: "motor on", 0x08: "NEEDS RESTART",
+                      0x10: "held"}
 SEND_EVERY_S = 0.02
 HAND_START = 0.1   # src/config.h
 RECORD_33 = 33.333 / 60

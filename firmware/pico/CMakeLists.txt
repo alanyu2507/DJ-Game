@@ -28,6 +28,7 @@ add_executable(dj_pico
     src/dualsense_input.cpp
     src/dualsense_output.cpp
     src/feature_reports.cpp
+    src/hand_angle.cpp
     src/hand_detector.cpp
     src/platter_commander.cpp
     src/slider_hold.cpp

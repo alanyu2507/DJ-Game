@@ -71,7 +71,7 @@ pc_protocol::Status buildStatus(bool watchdogRestart, bool motorsEnabled, uint32
         status.errors[side] = platter.errors;
         status.axisState[side] = platter.axisState;
         status.platterFlags[side] = platter.flags;
-        status.handEvidence[side] = static_cast<int16_t>(lroundf(controls.hand(side).evidence() * 1000.0f));
+        status.handEvidence[side] = static_cast<int16_t>(lroundf(controls.hand(side).detector().evidence() * 1000.0f));
     }
     const float volts = stm32_link::telemetry().platter[0].busVolts;
     status.busCentivolts = volts > 0.0f && volts < 655.0f ? static_cast<uint16_t>(volts * 100.0f) : 0;
@@ -108,7 +108,7 @@ int main() {
         usb_device::poll();
 
         const bool linkAlive = stm32_link::alive();
-        usb_device::sendInput(linkAlive ? controls.map(stm32_link::state()) : GamepadState{});
+        usb_device::sendInput(linkAlive ? controls.map(stm32_link::state()) : controls.released());
 
         if (commandTimer.due(nowMs())) {
             const dj::CommandPayload command = commander.build(nowMs());

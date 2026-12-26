@@ -17,19 +17,20 @@ constexpr uint32_t GAME_TIMEOUT_MS = 80;
 
 constexpr uint32_t WATCHDOG_MS = 250;
 
-// Turntables: the platter speed that moves the stick all the way. 1 turn/s = 360 degrees/s,
-// which is what the game's Board mode expects.
-constexpr float FULL_STICK_TURNS_PER_SECOND = 1.0f;
+// Turntables
+constexpr float HAND_ANGLE_SLACK = 0.75f;  // 256ths of a turn; hides encoder noise at rest
+constexpr float STANDSTILL = 0.05f;        // turns/s; slower than this, a platter has run down
 
+// The rest is only used with STM32 firmware that doesn't notice a held platter by itself.
 // When a push on a platter counts as a hand. `python tools/dj_tool.py noise` measures how close
 // the motors come to HAND_START by themselves. Raise it if a spinning platter still moves the
-// stick; lower it if a soft push does nothing.
+// bar; lower it if a soft push does nothing.
 constexpr float HAND_START = 0.1f;         // turns/s, for a push that lasts
 constexpr float HAND_LASTS_S = 0.25f;      // stopping a platter by hand counts after about 50 ms
-constexpr float HAND_SMOOTHING_S = 0.06f;  // of the stick while a hand is there
+constexpr float HAND_SMOOTHING_S = 0.06f;
 constexpr float HAND_STOP = 0.06f;         // turns/s; the hand is gone once the push, averaged
 constexpr float HAND_STOP_S = 0.12f;       // over HAND_STOP_S, stays below this for half as long
-constexpr float RAMP_SETTLE_S = 0.3f;      // the stick stays centered while a motor changes speed,
+constexpr float RAMP_SETTLE_S = 0.3f;      // nothing counts while a motor changes speed,
 constexpr float RAMP_LIMIT_S = 3.0f;       // and until the platter has caught up, but not longer
 
 // One hand turns a platter while the other works the slider, knob and button of the opposite

@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #include "dj_protocol.h"
-#include "hand_detector.h"
+#include "hand_angle.h"
 #include "slider_hold.h"
 
 struct GamepadState {
@@ -21,7 +21,7 @@ struct GamepadState {
 };
 
 // Game side   Left              Right
-// Platter     left stick X      right stick X     speed a hand adds; clockwise = right
+// Platter     left stick X      right stick X     angle a hand turned it, one turn = 0 to 255, wraps
 // Slider      left stick Y      right stick Y     position; bottom = down
 // Button      L3                R3
 // Knob low    D-pad left        Square            held; the middle region holds neither
@@ -33,7 +33,10 @@ class Controls {
 public:
     GamepadState map(const dj::StatePayload &state);
 
-    const HandDetector &hand(int side) const { return hand_[side]; }
+    // Without an STM32: everything let go. The platters' angles stay, or the game would see a jump.
+    GamepadState released() const;
+
+    const HandAngle &hand(int side) const { return hand_[side]; }
 
 private:
     enum class Region : uint8_t { Low, Middle, High };
@@ -42,7 +45,7 @@ private:
     void read(const dj::StatePayload &state);
 
     Region region_[2] = {Region::Middle, Region::Middle};
-    HandDetector hand_[2];
+    HandAngle hand_[2];
     SliderHold slider_[2];
     bool haveState_ = false;
     uint32_t stateMs_ = 0;   // the STM32's time of the last STATE that was read

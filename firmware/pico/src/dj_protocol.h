@@ -37,6 +37,7 @@ enum class MessageType : uint8_t {
 
 enum StateFlag : uint8_t {
     STATE_COMMANDS_ARRIVING = 1 << 0,   // the STM32 hears the Pico
+    STATE_DETECTS_HOLDS = 1 << 1,       // always set by firmware that has PLATTER_HELD
 };
 
 enum PlatterFlag : uint8_t {
@@ -44,12 +45,13 @@ enum PlatterFlag : uint8_t {
     PLATTER_ENCODER_OK = 1 << 1,
     PLATTER_MOTOR_ON = 1 << 2,
     PLATTER_NEEDS_RESTART = 1 << 3,     // stays off until the Pico sends "off", then "on"
+    PLATTER_HELD = 1 << 4,              // a hand holds it, so the motor lets it turn freely
 };
 
 struct PlatterState {
     float positionTurns;
     float velocity;         // turns per second
-    float targetVelocity;   // after ramping; 0 when not spinning
+    float targetVelocity;   // after ramping; 0 when not spinning or held
     float torqueNm;         // commanded
     uint32_t errors;        // ODrive active errors
     uint8_t axisState;      // ODrive axis state: 1 = idle, 8 = motor on

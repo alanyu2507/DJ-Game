@@ -130,19 +130,10 @@ void testControls() {
     state.slider[0] = 0;
     state.button[0] = 1;
     state.knob[1] = 0;
-    state.platter[0].velocity = 1.0f;     // clockwise at 360 degrees/s
-    state.platter[1].velocity = -5.0f;
     pad = run(controls, state, 500);
     CHECK(pad.stick[0].y == 0 && pad.stick[1].y == 255);
-    CHECK(pad.stick[0].x == 255 && pad.stick[1].x == 0);
     CHECK(!pad.stickPressed[0] && pad.stickPressed[1]);
     CHECK(pad.dpadLeft && !pad.square);
-
-    state.platter[0].velocity = NAN;
-    CHECK(run(controls, state, 2).stick[0].x == 128);
-    state.platter[0].velocity = 1.0f;
-    state.platter[0].flags = PLATTER_ONLINE;   // stale encoder
-    CHECK(run(controls, state, 1000).stick[0].x == 128);
 }
 
 constexpr float SPIN = 0.556f;
@@ -157,56 +148,115 @@ struct RoughMotor {
     }
 };
 
-void testHands() {
+// A board whose left platter turns at `speed`, while its motor wants `target`.
+struct Platter {
     Controls controls;
     StatePayload state = restingBoard();
     RoughMotor motor;
-    float hand = 0.0f;
-    float hit = 0.0f;
-    auto turning = [&](float seconds) {
-        PlatterState &platter = state.platter[0];
-        platter.targetVelocity = SPIN;
-        platter.velocity = SPIN + hand + motor.ripple(seconds) + motor.wave(50.0f, hit, seconds);
-    };
-    run(controls, state, 1000);
+    float target = 0.0f;
+    float speed = 0.0f;
+    float shaking = 0.0f;
+    bool held = false;
 
-    // Starting: the target climbs for half a second and the platter lags behind it.
-    int moved = 0;
-    for (int i = 0; i < 250; ++i) {
-        state.platter[0].targetVelocity = SPIN * i / 250;
-        state.platter[0].velocity = SPIN * (i > 60 ? i - 60 : 0) / 250;
-        moved += run(controls, state, 2).stick[0].x != 128;
+    uint8_t angle = 128;
+
+    uint8_t run(int ms) {
+        PlatterState &platter = state.platter[0];
+        for (int i = 0; i < ms / 2; ++i) {
+            state.uptimeMs += 2;
+            const float seconds = state.uptimeMs / 1000.0f;
+            platter.targetVelocity = held ? 0.0f : target;
+            platter.velocity = speed + (target != 0.0f && !held ? motor.ripple(seconds) : 0.0f)
+                             + motor.wave(50.0f, shaking, seconds);
+            platter.positionTurns += platter.velocity / 500.0f;
+            const uint8_t usable = PLATTER_ONLINE | PLATTER_ENCODER_OK;
+            platter.flags = held ? usable | PLATTER_HELD : usable;
+            angle = controls.map(state).stick[0].x;
+        }
+        return angle;
     }
-    // Left alone for a minute, vibrating all through the second half.
-    for (int i = 0; i < 30000; ++i) {
-        hit = i <= 15000 ? 0.0f : i % 500 < 65 ? 1.0f : 0.3f;   // a hum with a hard hit every second
-        moved += run(controls, state, 2, turning).stick[0].x != 128;
+};
+
+bool near(int a, int b, int slack) {
+    const int apart = (a - b) & 0xFF;
+    return apart <= slack || apart >= 256 - slack;
+}
+
+// With an STM32 that notices holds.
+void testHeldPlatter() {
+    Platter p;
+    p.state.flags = STATE_COMMANDS_ARRIVING | STATE_DETECTS_HOLDS;
+    CHECK(p.run(500) == 128);
+
+    p.target = p.speed = SPIN;
+    p.shaking = 0.3f;
+    for (int i = 0; i < 100; ++i) CHECK(p.run(100) == 128);   // the motor's turning never counts
+    p.speed = 0.1f;                                           // nor does anything before the hold
+    CHECK(p.run(20) == 128);
+
+    p.held = true;
+    p.speed = 0.0f;
+    for (int i = 0; i < 1000; ++i) CHECK(near(p.run(2), 128, 0));   // held still: exactly still
+    p.speed = 0.5f;
+    CHECK(near(p.run(250), 128 + 32, 1));                     // an eighth of a turn
+    p.speed = -2.0f;
+    CHECK(near(p.run(1000), 128 + 32 - 512, 2));              // two fast turns back
+    p.speed = -0.02f;
+    const uint8_t before = p.angle;
+    CHECK(near(p.run(6250), before - 32, 1));                 // slowly counts just as much
+
+    p.held = false;
+    p.speed = SPIN;
+    const uint8_t resting = p.run(2);
+    for (int i = 0; i < 100; ++i) CHECK(p.run(20) == resting);
+
+    // The link breaks: buttons let go, but the angle stays.
+    CHECK(p.controls.released().stick[0].x == resting && p.controls.released().stick[0].y == 128);
+
+    // The motor stops by itself: running down doesn't count, turning the free platter does.
+    p.shaking = 0.0f;
+    p.target = 0.0f;
+    for (int i = 100; i >= 0; --i) {
+        p.speed = SPIN * i / 100;
+        CHECK(near(p.run(20), resting, 3));
+    }
+    const uint8_t stopped = p.run(500);
+    CHECK(stopped == p.angle);
+    p.speed = 0.25f;
+    CHECK(near(p.run(1000), stopped + 64, 1));
+
+    p.state.platter[0].positionTurns = 0.0f;                  // the encoder starts over
+    p.speed = 0.0f;
+    CHECK(near(p.run(100), stopped + 64, 1));
+}
+
+// With older STM32 firmware, the Pico has to notice the hand by itself.
+void testOlderStm32() {
+    Platter p;
+    p.run(500);
+    int moved = 0;
+    for (int i = 0; i < 250; ++i) {                           // starting: the platter lags behind
+        p.target = SPIN * i / 250;
+        p.speed = SPIN * (i > 60 ? i - 60 : 0) / 250;
+        moved += p.run(2) != 128;
+    }
+    p.target = p.speed = SPIN;
+    for (int i = 0; i < 30000; ++i) {                         // a minute alone, then with vibration
+        p.shaking = i <= 15000 ? 0.0f : i % 500 < 65 ? 1.0f : 0.3f;
+        moved += p.run(2) != 128;
     }
     CHECK(moved == 0);
-    hit = 0.0f;
+    p.shaking = 0.0f;
 
-    // {push, how soon it has to count in ms}, then where the stick settles
-    const struct { float push; int soon; } PUSHES[] = {{-SPIN, 90}, {0.5f, 100}, {-0.25f, 250}, {0.2f, 350}};
-    for (const auto &[push, soon] : PUSHES) {
-        hand = push;
-        CHECK(run(controls, state, soon, turning).stick[0].x != 128);
-        run(controls, state, 300, turning);
-        float sum = 0.0f;
-        for (int i = 0; i < 500; ++i) sum += run(controls, state, 2, turning).stick[0].x - 128.0f;
-        CHECK(fabsf(sum / 500 / 128 - push) < 0.05f);
-        hand = 0.0f;
-        run(controls, state, 700, turning);
-        moved = 0;
-        for (int i = 0; i < 1000; ++i) moved += run(controls, state, 2, turning).stick[0].x != 128;
-        CHECK(moved == 0);
-    }
-
-    // The motor is switched off and the platter coasts to a stop.
-    for (int i = 0; i < 1000; ++i) {
-        state.platter[0].targetVelocity = 0.0f;
-        state.platter[0].velocity = SPIN * (1000 - i) / 1000;
-        CHECK(run(controls, state, 2).stick[0].x == 128);
-    }
+    p.speed = -0.5f;                                          // turned back against the motor
+    p.run(100);
+    const uint8_t start = p.angle;
+    CHECK(near(p.run(250), start - 32, 2));
+    p.speed = SPIN;                                           // let go
+    p.run(700);
+    const uint8_t resting = p.angle;
+    for (int i = 0; i < 1000; ++i) moved += p.run(2) != resting;
+    CHECK(moved == 0);
 }
 
 void testSliderHolds() {
@@ -420,7 +470,8 @@ int main() {
     testDocumentedPackets();
     testDamagedStream();
     testControls();
-    testHands();
+    testHeldPlatter();
+    testOlderStm32();
     testSliderHolds();
     testKnobRegions();
     testInputReport();

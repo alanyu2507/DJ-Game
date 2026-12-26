@@ -45,7 +45,7 @@ If a slider or knob works backwards, flip it in `src/config.h`.
 
 | Side of the game | Left | Right |
 |---|---|---|
-| Turntable: speed, clockwise = right, full stick = 1 turn/s | **Left** turntable: left stick X | **Right** turntable: right stick X |
+| Turntable: angle turned by hand, clockwise = up, one turn = the full range | **Left** turntable: left stick X | **Right** turntable: right stick X |
 | Slider: position, top = up | **Right** slider: left stick Y | **Left** slider: right stick Y |
 | Button | **Right** button: L3 | **Left** button: R3 |
 | Knob, low third | **Right** knob: D-pad left | **Left** knob: Square |
@@ -54,19 +54,19 @@ If a slider or knob works backwards, flip it in `src/config.h`.
 So one hand turns a platter while the other works the controls across from it. `HANDS_CROSSED` in `src/config.h`
 turns that off.
 
-The turntable sticks rest at exactly the center until a hand pushes a platter. Motor ripple and vibration go
-back and forth and cancel out; a hand keeps pushing one way. Stopping a spinning platter counts after about
-50 ms, a gentle push after up to 0.3 s. A slider has to move about 1% before it counts. `python tools\dj_tool.py noise`
-measures how much your board moves by itself; the limits are in `src/config.h`.
+A turntable's stick shows how far a hand has turned the platter, in 256 steps per turn, and wraps around. It
+counts only while the STM32 reports the platter as held, or while no motor drives it, and otherwise rests exactly
+still. A slider has to move about 1% before it counts.
 
-If the STM32 is silent for 100 ms, the sticks center and every button is released.
+With STM32 firmware that doesn't report holds, the Pico guesses them from the speed. `python tools\dj_tool.py noise`
+measures how far your motors are from its limits, which are in `src/config.h`.
+
+If the STM32 is silent for 100 ms, the sliders' sticks center and every button is released. The turntables' angles stay.
 
 ## The link to the STM32
 
-`PROTOCOL.md` and `src/dj_protocol.*` are copies of the STM32's files. When they change there, copy them
-here again and build.
-
-`PROTOCOL.md` still names GP0 and GP1 as the Pico's pins. This firmware uses GP16 and GP17, set in `src/config.h`.
+`PROTOCOL.md` and `src/dj_protocol.*` are the same files as in the STM32's firmware. When they change on one
+side, copy them to the other and build both.
 
 ## How the game drives the platters
 
@@ -101,10 +101,11 @@ The game does this in `druse/play/board/`. `dj_tool.py spin` and `vibrate` do it
 |---|---|
 | `main.cpp` | The loop that connects everything |
 | `config.h` | Pins, timing, tuning |
-| `dj_protocol` | The link: messages, framing, CRC. The STM32's own files, unchanged |
+| `dj_protocol` | The link: messages, framing, CRC. The same files as in the STM32's firmware |
 | `stm32_link` | The UART |
 | `controls` | Board controls to sticks and buttons |
-| `hand_detector` | Tells a hand on a platter from the unevenness of its motor |
+| `hand_angle` | How far a hand has turned a platter |
+| `hand_detector` | Notices a hand by itself, for older STM32 firmware |
 | `slider_hold` | Keeps a slider still until somebody moves it |
 | `platter_commander` | What the platters should do, and the safety rules |
 | `dualsense_input`, `dualsense_output` | Controller reports to and from the PC |

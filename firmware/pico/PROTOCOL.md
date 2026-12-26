@@ -6,8 +6,8 @@ The STM32 reads the controls and drives two motorized platters. The Pico talks t
 
 921600 baud, 8 data bits, no parity, 1 stop bit, 3.3 V, no flow control.
 
-- STM32 PA9 (TX, D8) -> Pico GP1 (UART0 RX)
-- STM32 PA10 (RX, D2) <- Pico GP0 (UART0 TX)
+- STM32 PA9 (TX, D8) -> Pico GP17 (UART0 RX)
+- STM32 PA10 (RX, D2) <- Pico GP16 (UART0 TX)
 - GND <-> GND
 
 ## Packet
@@ -44,11 +44,11 @@ Arrays are [0] = left, [1] = right. Positive position, speed and torque all mean
 typedef struct {              // 22 bytes
     float    positionTurns;
     float    velocity;        // turns per second
-    float    targetVelocity;  // after ramping; 0 when not spinning
+    float    targetVelocity;  // after ramping; 0 when not spinning or held
     float    torqueNm;        // commanded
     uint32_t errors;          // ODrive active errors, 0 = none
     uint8_t  axisState;       // 1 = idle, 8 = motor on
-    uint8_t  flags;           // bit 0: ODrive online, 1: encoder data fresh, 2: motor on, 3: needs restart (see below)
+    uint8_t  flags;           // bit 0: ODrive online, 1: encoder data fresh, 2: motor on, 3: needs restart, 4: held (see below)
 } PlatterState;
 
 typedef struct {              // type 1, 59 bytes
@@ -56,7 +56,7 @@ typedef struct {              // type 1, 59 bytes
     uint16_t knob[2];         // 0-4095, filtered
     uint16_t slider[2];       // 0-4095, filtered
     uint8_t  button[2];       // 1 = pressed, debounced
-    uint8_t  flags;           // bit 0: the STM32 is receiving COMMANDs
+    uint8_t  flags;           // bit 0: the STM32 is receiving COMMANDs, 1: it detects holds (always set)
     PlatterState platter[2];
 } StatePayload;
 
@@ -111,17 +111,27 @@ typedef struct {              // type 3, 41 bytes
 - **"Off" must come before "on".** After power-up, a lost link, a lost PC or a motor fault, the motor stays off and "needs restart" is set. Send "enable motors" = 0 for at least 50 ms, then 1. Do this only when the game asks again, never automatically.
 - The two platters are independent: one can stop with a fault while the other keeps running.
 
+## Holding a platter
+
+While a platter's spin bit is set, a hand can take it over at any time, also while it is still speeding up:
+
+- **Held:** as soon as a hand holds, slows or pushes the platter, the motor stops driving it and sets "held". The platter then turns freely with a small constant drag, the same in both directions and at every angle, without any pull towards a position. `resistance` adds to that drag. Vibrations keep working.
+- **Let go:** the platter speeds up again by itself and "held" clears. This is not a restart after a fault, so it needs nothing from the Pico.
+- `positionTurns` and `velocity` stay true and continuous through all of this. `targetVelocity` is 0 while held and then ramps up from the platter's real speed.
+- Clearing the spin bit or "enable motors", a lost link and a fault all end "held" and do what they always do.
+- STATE flag bit 1 tells the Pico that this firmware detects holds. Without it, the Pico guesses from the speed.
+
 ## Vibration
 
 - **Start one:** set strength, frequency (10-200 Hz) and duration, and change `vibrationId` to any new value. Keep sending the same values afterwards; the same ID never restarts it.
 - **It needs the motor on**, but works whether the platter is spinning or stopped. IDs sent while the motor is off are skipped, not played later.
 - **Continuous vibration**, such as standard controller rumble: send a new ID with 500 ms every 250 ms. It carries on without a gap.
 - **Change or stop it early:** strength and frequency can change while it plays. Strength 0 fades it out within about 10 ms.
-- Vibration shakes the measured speed too, most of all at low frequencies. If stick X trembles, use a higher frequency, smooth the push value slightly, or widen the deadzone while vibrating.
+- Vibration shakes the measured speed too, most of all at low frequencies. It must not count as a hand.
 
 ## Stick X
 
-Use `velocity - targetVelocity`. It is centered at rest and at normal spin, and moves when the player pushes or drags the platter. On a stopped platter it also moves the other way while the spring returns the platter after the player lets go.
+The Pico sends the angle that a hand has turned the platter: one turn is the stick's whole range, and it wraps around. It adds up changes of `positionTurns` while "held" is set, or while the motor isn't driving the platter at all. The motor's own turning never counts.
 
 ## Test packets
 
