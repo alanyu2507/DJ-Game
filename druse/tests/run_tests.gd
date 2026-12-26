@@ -21,6 +21,7 @@ func _init() -> void:
 	_test_live()
 	_test_rules()
 	_test_shapes()
+	_test_segments()
 	_test_judging()
 	_test_controls()
 	_test_mixer()
@@ -124,7 +125,7 @@ func _test_scores(chart: Chart, pace: String) -> void:
 	var late := _play(chart, LateControls.new(chart))
 	_check(late.purity() > 0.7 and late.purity() < 0.99, "%s: playing a tenth of a second late is good, not perfect (got %.2f)" % [pace, late.purity()])
 	var idle := _play(chart, Controls.new())
-	_check(idle.purity() < 0.45, "%s: touching nothing scores under 45%% (got %.2f)" % [pace, idle.purity()])
+	_check(idle.purity() < 0.5, "%s: touching nothing scores under half (got %.2f)" % [pace, idle.purity()])
 	_check(idle.strikes.values().all(func(s: int) -> bool: return s == Session.Line.MISSED), "%s: touching nothing hits no strikes" % pace)
 
 
@@ -161,7 +162,7 @@ func _test_shapes() -> void:
 	var chart := _sample([_move(0, "slider", 1.0)])
 	_check(chart.opening(0, 0.0) == Vector2(0.0, 0.5), "a port opens evenly around its middle")
 	_check(chart.in_gap(0, 14.0) and not chart.in_gap(0, 16.0), "a move leaves a gap that ends on its beat")
-	_check(is_equal_approx(chart.target(0, "slider", 14.0), 0.75), "a move is halfway at its middle")
+	_check(is_equal_approx(chart.target(0, "slider", 14.0), (0.5 + 5.0 / 6.0) * 0.5), "a move is halfway at its middle")
 	_check(PlayDial.on_rim(0, 0.5, 1.0).is_equal_approx(Vector2(-1, 0)) and PlayDial.on_rim(1, 0.5, 1.0).is_equal_approx(Vector2(1, 0)), "decks mirror each other")
 
 
@@ -340,46 +341,80 @@ func _board_answer(left: int, right: int) -> PackedByteArray:
 
 ## A thumbstick springs back, so what it set must stay.
 func _test_stick() -> void:
-	_check(PlayerControls.shape(Vector2(0.15, -0.2)) == Vector2.ZERO, "a resting stick does nothing")
-	_check(PlayerControls.shape(Vector2(0.9, 0.35)).y == 0.0, "a slightly tilted stick only turns")
+	_check(PlayerControls.shape(Vector2(0.3, -0.35)) == Vector2.ZERO, "a resting stick does nothing")
+	_check(PlayerControls.shape(Vector2(0.9, 0.5)).y == 0.0, "a slightly tilted stick only turns")
 	var tilted := PlayerControls.shape(Vector2(0.7, 0.7))
 	_check(tilted.x > 0.0 and tilted.y > 0.0, "a diagonal stick does both")
 	var controls := PlayerControls.new()
-	controls.reset(_sample([]))
-	for deck in controls.decks:
-		deck.wheel = 0.5
-		deck.slider = 0.5
-	var before := [controls.decks[0].slider, controls.decks[1].wheel]
-	for step in 12:
+	controls.reset(_sample([])) # six segments, both decks on the second, three wide
+	for push in [[Vector2(1, 0), 2, 0, 1], [Vector2(-1, 0), 1, 1, 1], [Vector2(0, 1), 1, 1, 2], [Vector2(0, -1), 1, 1, 1]]:
+		for step in 5:
+			controls.read_stick(0, push[0], 0.0, FRAME)
+			controls.read_stick(1, push[0], 0.0, FRAME)
+		for step in 5:
+			controls.read_stick(0, Vector2.ZERO, 0.0, FRAME)
+			controls.read_stick(1, Vector2.ZERO, 0.0, FRAME)
+		var there := [_segment(controls, 0), _segment(controls, 1), Segments.growth(controls.decks[0].slider, 6)]
+		_check(there == push.slice(1), "a short push to %s is one step, right is clockwise: %s" % [push[0], there])
+	for step in 60:
 		controls.read_stick(0, Vector2(1, 0), 0.0, FRAME)
-		controls.read_stick(1, Vector2(1, 0), 0.0, FRAME)
-	_check(controls.decks[0].wheel > 0.6 and controls.decks[1].wheel < 0.4, "right turns clockwise: left port up, right port down")
-	_check(controls.decks[0].slider == before[0], "turning leaves the width alone")
-	var turned := controls.decks[0].wheel
-	for step in 12:
-		controls.read_stick(0, Vector2(0, 1), 0.0, FRAME)
-	var wide := controls.decks[0].slider
-	_check(wide > before[0] + 0.1 and controls.decks[0].wheel == turned, "up opens the port and doesn't turn it")
-	controls.read_stick(0, Vector2.ZERO, 0.0, FRAME)
-	_check(controls.decks[0].slider == wide and controls.decks[0].wheel == turned, "both stay when the stick is let go")
+	_check(_segment(controls, 0) == 5, "a long push goes on to the end")
 
 
 ## The board's slider and knob stay where they are put; its turntable sends a speed.
 func _test_board() -> void:
 	var controls := PlayerControls.new(true)
 	controls.reset(_sample([]))
-	controls.decks[0].wheel = 0.2
-	for case in [[-1.0, 0.0], [0.0, 0.5], [1.0, 1.0]]:
-		for step in 30:
-			controls.read_board(0, Vector2(0.0, case[0]), 0, FRAME)
-		_check(absf(controls.decks[0].slider - case[1]) < 0.01, "slider at %.1f opens the port to %.1f" % case)
-	_check(controls.decks[0].wheel == 0.2, "the slider never turns the port")
-	for step in 30: # half a second at 110 degrees per second
-		controls.read_board(0, Vector2(110.0 / PlayerControls.BOARD_TURN, 1.0), 1, FRAME)
-	_check(absf(controls.decks[0].wheel - 0.7) < 0.01 and controls.decks[0].slider > 0.99, "the port turns as far as the turntable")
+	for case in [[-1.0, 0], [0.0, 1], [1.0, 2]]:
+		controls.read_board(0, Vector2(0.0, case[0]), 0, FRAME)
+		_check(Segments.growth(controls.decks[0].slider, 6) == case[1], "slider at %.1f grows the port %d times" % case)
+	_check(_segment(controls, 0) == 1, "the slider never turns the port")
+	var turn := PlayerControls.BOARD_RIM / 6.0 * 3.0 / 0.5 / PlayerControls.BOARD_TURN # three segments in half a second
+	for step in 31:
+		controls.read_board(0, Vector2(turn, 1.0), 1, FRAME)
+	_check(_segment(controls, 0) == 4, "the port turns with the turntable")
 	_check(controls.decks[0].knob == 2, "knob held right is high")
 	controls.read_board(0, Vector2(0, 1), 0, FRAME)
 	_check(controls.decks[0].knob == 1, "knob in the middle is medium")
+	_test_shaky_board()
+
+
+## Nobody touches anything, but every reading shakes: nothing may move.
+func _test_shaky_board() -> void:
+	seed(7)
+	for slider in 41: # also exactly on the edges between two widths
+		var controls := PlayerControls.new(true)
+		controls.reset(_sample([]))
+		var at := slider / 20.0 - 1.0
+		controls.read_board(0, Vector2(0, at), 0, FRAME)
+		var changes := 0
+		var before := [controls.decks[0].wheel, controls.decks[0].slider]
+		for step in 600:
+			controls.read_board(0, Vector2(randf_range(-0.12, 0.12), at + randf_range(-0.05, 0.05)), 0, FRAME)
+			var now := [controls.decks[0].wheel, controls.decks[0].slider]
+			changes += int(now != before)
+			before = now
+		_check(changes <= 1, "a shaking board left alone stays put, slider at %.2f: %d changes" % [at, changes])
+
+
+func _segment(controls: Controls, deck: int) -> int:
+	return Segments.at(controls.decks[deck].wheel, 6)
+
+
+func _test_segments() -> void:
+	for level in LevelList.all(true):
+		for pace in 3:
+			var chart := Chart.load_file(level.path, pace)
+			var count: int = [4, 6, 8][pace]
+			var even := chart.segments == count
+			for move in chart.moves:
+				if move.control == "wheel":
+					even = even and is_equal_approx(fposmod(move.to * count, 1.0), 0.5)
+				elif move.control == "slider" and move.to > 0.0:
+					even = even and roundi(move.to * count) % 2 == 1 and absf(move.to * count - roundf(move.to * count)) < 0.01
+			_check(even, "%s, %s: every port is on whole segments, an odd number of them" % [level.id, DialText.PACES[pace]])
+	_check(Segments.snap_move("wheel", 0.375, 0.5, 0.375, 4) == 0.625, "a small move still goes one segment")
+	_check(Segments.snap("slider", 0.0, 4) == 0.0, "a closed deck stays closed")
 
 
 func _test_arrivals() -> void:

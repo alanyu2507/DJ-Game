@@ -27,6 +27,8 @@ class Move:
 	var start: float
 	var end: float
 	var to: float
+	## Where the song's mix has it, before it was put on a segment. Only the music of a mix uses it.
+	var composed: float
 	var cue: String
 
 class Strike:
@@ -39,6 +41,8 @@ class Gap:
 	var end: float
 	var turns: bool
 
+## Equal parts of each deck's rim, see Segments.
+var segments := 8
 var bpm := 120.0
 var length := 0.0
 ## Beats of music before beat 0, for getting the hands in place.
@@ -50,6 +54,8 @@ var stem_names := STEM_NAMES
 var holds: Array = []
 ## Per deck: { song, artist, stems: { name: path }, start: { wheel, slider, knob } }
 var decks: Array = []
+## Per deck, where wheel, slider and knob start, on segments.
+var starts: Array[Dictionary] = []
 var moves: Array[Move] = []
 var strikes: Array[Strike] = []
 ## Beats on which the full beat comes in.
@@ -97,6 +103,12 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 	if chart.track and chart.levels.size() == 1: # both decks follow the same song
 		chart.levels.append(chart.levels[0])
 		chart.hits[1] = chart.hits[0]
+	chart.segments = Segments.COUNTS[pace]
+	for deck in chart.decks:
+		var start := {knob = int(deck.start.knob)}
+		for control in ["wheel", "slider"]:
+			start[control] = Segments.snap(control, deck.start[control], chart.segments)
+		chart.starts.append(start)
 	var own: Dictionary = data.paces[pace] if data.has("paces") else data
 	var stretch := 1.0 if data.has("paces") else PACE_TIME[pace]
 	for row in own.moves:
@@ -108,6 +120,7 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 		move.end = row.bar * BEATS_PER_BAR
 		move.start = move.end - row.takes * stretch * BEATS_PER_BAR
 		move.to = row.to
+		move.composed = row.to
 		move.cue = row.cue
 		chart.moves.append(move)
 	for row in own.strikes:
@@ -117,8 +130,28 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 		strike.deck = int(row.deck)
 		strike.beat = row.beat
 		chart.strikes.append(strike)
+	chart._put_on_segments()
 	chart._index()
 	return chart
+
+
+## Levels are composed freely and played in segments. A move that has no room left is dropped.
+func _put_on_segments() -> void:
+	moves.sort_custom(func(a: Move, b: Move) -> bool: return a.start < b.start)
+	var stuck: Array[Move] = []
+	for deck in 2:
+		for control in ["wheel", "slider"]:
+			var at: float = starts[deck][control]
+			var composed: float = decks[deck].start[control]
+			for move in moves:
+				if move.deck != deck or move.control != control:
+					continue
+				move.to = Segments.snap_move(control, at, move.composed, composed, segments)
+				composed = move.composed
+				if is_equal_approx(move.to, at):
+					stuck.append(move)
+				at = move.to
+	moves = moves.filter(func(move: Move) -> bool: return not stuck.has(move))
 
 
 func _index() -> void:
@@ -149,14 +182,15 @@ func moves_of(deck: int, control: String) -> Array:
 
 
 ## Where the mix wants the wheel or slider. Moves ease in and out.
-func target(deck: int, control: String, beat: float) -> float:
-	var value: float = decks[deck].start[control]
+## composed: as the mix has it, before it was put on segments.
+func target(deck: int, control: String, beat: float, composed := false) -> float:
+	var value: float = decks[deck].start[control] if composed else starts[deck][control]
 	for move: Move in _by_control[deck][control]:
 		if beat >= move.end:
-			value = move.to
+			value = move.composed if composed else move.to
 			continue
 		if beat > move.start:
-			value = lerpf(value, move.to, smoothstep(move.start, move.end, beat))
+			value = lerpf(value, move.composed if composed else move.to, smoothstep(move.start, move.end, beat))
 		break
 	return value
 
@@ -166,27 +200,36 @@ func opening(deck: int, beat: float) -> Vector2:
 	return span(target(deck, "wheel", beat), target(deck, "slider", beat))
 
 
+## Nothing of the deck should be heard, so its hand may rest.
+func closed(deck: int, beat: float) -> bool:
+	return target(deck, "slider", beat) <= CLOSED
+
+
 static func span(wheel: float, slider: float) -> Vector2:
 	return Vector2(clampf(wheel - slider * 0.5, 0.0, 1.0), clampf(wheel + slider * 0.5, 0.0, 1.0))
 
 
 ## Knob position needed by the line that lands at this beat.
 func knob_at(deck: int, beat: float) -> int:
-	var value: int = int(decks[deck].start.knob)
+	var value: int = int(starts[deck].knob)
 	for move: Move in _by_control[deck].knob:
 		if move.end <= beat + _SMALL:
 			value = int(move.to)
 	return value
 
 
-## The stem that sets the rhythm of a deck's falling lines: the drums if they are open,
-## else the clearest other part. "" when the deck is closed.
+## The stem that sets the rhythm of a deck's falling lines: the one that is most open, the
+## drums first. "" when the deck is closed.
 func leading_stem(deck: int, beat: float) -> String:
 	var open := opening(deck, beat)
+	var best := ""
+	var most := CLOSED
 	for i: int in [1, 2, 3, 0]:
-		if minf(open.y, (i + 1) * 0.25) - maxf(open.x, i * 0.25) > 0.125:
-			return STEMS[i]
-	return ""
+		var part := minf(open.y, (i + 1) * 0.25) - maxf(open.x, i * 0.25)
+		if part > most + 0.001:
+			most = part
+			best = STEMS[i]
+	return best
 
 
 ## Beats in [from, to) on which a line lands: the hits you can hear on the deck, except

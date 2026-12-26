@@ -9,8 +9,8 @@ Import `druse/project.godot` and press F5. `main.tscn` is the earlier look test,
 
 | Control | What it does | Left deck | Right deck | Keys left | Keys right |
 | --- | --- | --- | --- | --- | --- |
-| Turntable | Turns the port around the dial, right is clockwise | Left stick left / right | Right stick left / right | A D | J L |
-| Slider | How wide the port opens | Left stick up / down | Right stick up / down | S W | K I |
+| Turntable | Moves the port's middle from segment to segment, right is clockwise | Left stick left / right | Right stick left / right | A D | J L |
+| Slider | Grows the port, one segment on both sides at a time | Left stick up / down | Right stick up / down | S W | K I |
 | Knob | Low, medium, high: match the falling lines | D-pad left / right | Square / Circle | Q E | U O |
 | Button | Hit the bright bars | Left stick press (L3) | Right stick press (R3) | F | H |
 
@@ -22,11 +22,20 @@ Tab shows the frame rate.
 
 "Controller" in the menu (touchpad or C, remembered) says how to read the sticks:
 
-- **Gamepad**: the sticks spring back, so they push the port and its width, which stay when let go.
+- **Gamepad**: the sticks spring back, so a push moves the port or its width one step, and more while it is held.
 - **Board**: a custom board that shows up as a DualSense with the mapping above. Sideways is the turntable's
-  speed, a full stick being 360 degrees per second and the middle standing still. Up / down is the slider's
-  position itself, bottom closed and top open. The knob holds D-pad left or Square for low, D-pad right or
-  Circle for high, and nothing for medium.
+  speed, a full stick being 360 degrees per second and the middle standing still. Half a turn goes from one end
+  of the rim to the other. Up / down is the slider's position itself. The knob holds D-pad left or Square for
+  low, D-pad right or Circle for high, and nothing for medium.
+
+### Segments
+
+Each half's rim is split into equal segments: 4 at slow, 6 at club, 8 at peak (`play/chart/segments.gd`). The
+port's middle is always one of them, and the port covers 1, 3, 5 or 7. A hand has to go clearly past the edge of
+a step to leave it, so a shaky reading moves nothing (`play/controls/player_controls.gd`).
+
+Charts are put on segments when they load. `tools/build_song.py` already writes places on segments. The
+mixes are composed freely, and their music keeps following what was composed.
 
 ### Motorized turntables
 

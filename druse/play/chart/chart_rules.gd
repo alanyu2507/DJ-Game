@@ -5,7 +5,7 @@ extends RefCounted
 ## Two hands: at most two things may change at any moment. A strike counts only at
 ## its own instant, so a move may start right on it.
 ## One thumb: a deck's wheel and knob never move together, on a gamepad or on the board.
-## Real mix: a deck never opens onto stems that are silent in the song.
+## Real mix: a deck never opens a whole segment onto a stem that is silent in the song.
 
 const MAX_CHANGES := 2
 const SILENT := 0.05
@@ -61,11 +61,12 @@ static func silent_openings(chart: Chart) -> Array[String]:
 	for deck in 2:
 		for bar in int(chart.length / Chart.BEATS_PER_BAR):
 			var first := bar * Chart.BEATS_PER_BAR
-			var open := chart.opening(deck, first + 2.0)
+			# As composed: putting a mix on segments may spill a little onto a neighbor
+			var open := Chart.span(chart.target(deck, "wheel", first + 2.0, true), chart.target(deck, "slider", first + 2.0, true))
 			if chart.in_gap(deck, first + 2.0):
 				continue
 			for stem in Chart.STEMS.size():
-				if minf(open.y, (stem + 1) * 0.25) - maxf(open.x, stem * 0.25) < 0.2:
+				if minf(open.y, (stem + 1) * 0.25) - maxf(open.x, stem * 0.25) < 0.6 / chart.segments:
 					continue
 				var loudest := 0.0
 				for step in Chart.BEATS_PER_BAR * chart.level_rate:

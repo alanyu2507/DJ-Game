@@ -71,8 +71,9 @@ FIGURES = [
         [(2, "scissor", 1.25), (4, "counter", 1.25), ([5, 5.5, 6], "widths", 0.4), (6, "resize back", 1.25)],
     ],
 ]
-PLACES = [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]
-WIDTHS = [0.2, 0.35, 0.5, 0.7]
+# Ports sit on equal segments and grow by one on both sides, see play/chart/segments.gd
+SEGMENTS = [4, 6, 8]
+WIDEST = 0.85
 SIDES = ["left", "right"]
 
 
@@ -143,6 +144,18 @@ class Song:
         return float(np.mean([self.loud[stem][part].mean() / 99 for stem in ("drums", "bass", VOICE)])) if end > start else 0.0
 
 
+def middle(segment, count):
+    return round((segment + 0.5) / count, 4)
+
+
+def nearest(place, count):
+    return middle(min(int(place * count + 1e-6), count - 1), count)
+
+
+def widths(count):
+    return [round((2 * i + 1) / count, 4) for i in range(count // 2) if (2 * i + 1) / count < WIDEST]
+
+
 def section_at(sections, beat):
     return [s for s in sections if s["bar"] * 4 <= beat][-1]
 
@@ -153,11 +166,12 @@ def section_end(sections, section, length):
 
 
 class Hand:
-    def __init__(self, deck, stem):
+    def __init__(self, deck, stem, count):
         self.deck = deck
-        self.wheel, self.slider, self.knob = CENTER[stem], 0.25, 1
+        self.wheel, self.slider, self.knob = nearest(CENTER[stem], count), widths(count)[0], 1
         self.busy = 0.0  # until this beat
         self.been = [self.wheel]  # places of the wheel, the latest last
+        self.sizes = [self.slider]
         self.moves, self.parts = [], [(0, stem)]  # parts: (from beat, stem that the hand strikes)
 
     def move(self, control, to, end, takes, cue):
@@ -165,6 +179,8 @@ class Hand:
         setattr(self, control, to)
         if control == "wheel":
             self.been.append(to)
+        if control == "slider":
+            self.sizes.append(to)
         self.busy = end
         if control != "knob":
             self.parts.append((end, self.stem()))
@@ -187,7 +203,8 @@ class Writer:
     def __init__(self, song, sections, pace):
         self.song, self.sections, self.pace = song, sections, pace
         self.rules = PACES[pace]
-        self.hands = [Hand(deck, sections[0]["hands"][deck][0]) for deck in (0, 1)]
+        self.count = SEGMENTS[pace]
+        self.hands = [Hand(deck, sections[0]["hands"][deck][0], self.count) for deck in (0, 1)]
 
     def write(self):
         phrase = 16 if self.pace == 0 else 8
@@ -249,10 +266,10 @@ class Writer:
 
     def fits(self, wheel, slider, at, until):
         """A port may not open onto a part that is silent in the song."""
-        return all(cover < 0.19 or self.song.alive(stem, at, until) for stem, cover in covered(wheel, slider).items())
+        return all(cover < 0.6 / self.count or self.song.alive(stem, at, until) for stem, cover in covered(wheel, slider).items())
 
     def turns(self, hand, at, until):
-        return [p for p in PLACES if abs(p - hand.wheel) >= self.rules["reach"] and self.fits(p, hand.slider, at, until)]
+        return [p for p in (middle(i, self.count) for i in range(self.count)) if abs(p - hand.wheel) >= self.rules["reach"] - 0.01 and self.fits(p, hand.slider, at, until)]
 
     def worth(self, hand, place, section):
         """Better if it points at a part this hand follows in this section, and if it is a real turn."""
@@ -260,7 +277,12 @@ class Writer:
         parts = section["hands"][hand.deck]
         far = abs(place - hand.wheel)
         stale = 0.5 * hand.been[-4:].count(place)  # going back and forth between two places gets dull
-        return 2 * sum(cover[part] for part in parts) / 0.25 / len(parts) + (0.6 if place in CENTER.values() else 0) + (far if self.pace else -far) - stale
+        home = 0.6 if any(abs(place - center) < 0.51 / self.count for center in CENTER.values()) else 0
+        return 2 * sum(cover[part] for part in parts) / 0.25 / len(parts) + home + (far if self.pace else -far) - stale - self.cut(place, hand.slider)
+
+    def cut(self, wheel, slider):
+        """How much of a port hangs over the end of the rim, in segments. Growing evenly is easier to read."""
+        return max(slider / 2 - wheel, wheel + slider / 2 - 1, 0) * self.count
 
     def turn(self, hand, at, takes, until, section, cue):
         places = self.turns(hand, at, until)
@@ -268,11 +290,12 @@ class Writer:
             hand.move("wheel", max(places, key=lambda place: self.worth(hand, place, section)), at, takes, cue)
 
     def resize(self, hand, at, takes, until, cue, way=0):
-        widths = [w for w in WIDTHS if abs(w - hand.slider) >= 0.15 - 1e-6 and self.fits(hand.wheel, w, at, until)
-                  and (way == 0 or (w - hand.slider) * way > 0)]
-        if widths:
-            # As far as it goes, so the change is easy to see
-            hand.move("slider", max(widths, key=lambda w: abs(w - hand.slider)), at, takes, cue)
+        sizes = [w for w in widths(self.count) if abs(w - hand.slider) > 0.01 and self.fits(hand.wheel, w, at, until)
+                 and (way == 0 or (w - hand.slider) * way > 0)]
+        if sizes:
+            # Far, so the change is easy to see, but not always between the same two widths
+            hand.move("slider", max(sizes, key=lambda w: min(abs(w - hand.slider), 0.4) - 0.15 * hand.sizes[-3:].count(w)
+                                    - 0.3 * self.cut(hand.wheel, w)), at, takes, cue)
 
     def width(self, hand, at, takes):
         if hand.busy > at - takes + 1e-6:
