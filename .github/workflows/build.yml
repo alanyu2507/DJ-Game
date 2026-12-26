@@ -53,7 +53,7 @@ jobs:
       - name: Install Godot
         run: |
           curl -fsSL -o godot.zip "$GODOT/Godot_v4.8-stable_win64.exe.zip"
-          unzip -q godot.zip -d godot
+          7z x -y -ogodot godot.zip > /dev/null
           rm godot.zip
       - name: Import
         run: godot/Godot_v4.8-stable_win64_console.exe --headless --path druse --import
