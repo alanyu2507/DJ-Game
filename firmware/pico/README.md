@@ -73,7 +73,7 @@ The report is 64 bytes, padded with zeros.
 - To vibrate, change `vibrationId`. The board renumbers the IDs before they reach the STM32.
 - Ordinary rumble vibrates both platters, but only while the game is sending these requests.
 
-The game doesn't send this yet. `dj_tool.py spin` and `vibrate` do, for testing.
+The game does this in `druse/play/board/`. `dj_tool.py spin` and `vibrate` do it without the game, for testing.
 
 ## Files
 
