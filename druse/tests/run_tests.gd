@@ -250,6 +250,15 @@ func _test_turntables() -> void:
 	_check(line.sent.size() == 1 and line.sent[0].size() == 64, "a spinning board gets messages")
 	_check(line.sent[0].hex_encode().begins_with("e0444a010102010000003f0000803e" + "0000000000000000"), "header, motors on, left platter")
 	_check(line.sent[0].decode_float(27) == 0.5 and line.sent[0][26] == 1, "right platter")
+	tables.clicks = 3
+	OS.delay_msec(Turntables.SEND_EVERY_MS)
+	tables.update()
+	_check(line.sent[-1][6] == 0x31 and line.sent[-1][26] == 0x31, "a click at every third of a turn")
+	tables.clicks = 0
+	line.sent.remove_at(1)
+	OS.delay_msec(Turntables.SEND_EVERY_MS)
+	tables.update()
+	line.sent.remove_at(1)
 	tables.update()
 	_check(line.sent.size() == 1, "messages are spaced out")
 	OS.delay_msec(Turntables.SEND_EVERY_MS)
@@ -466,11 +475,11 @@ func _test_board() -> void:
 	var controls := PlayerControls.new(true)
 	controls.reset(_sample([]))
 	for case in [[-1.0, 1], [-0.3, 2], [0.3, 3], [1.0, 4]]:
-		controls.read_board(0, Vector2(0.0, case[0]), 0, 0.0, FRAME)
+		controls.read_board(0, Vector2(0.0, case[0]), 0, 0.0)
 		_check(_port(controls, 0) == [0, case[1]], "slider at %.1f makes the port %d wide" % case)
-	controls.read_board(0, Vector2(0, 1), 1, 0.0, FRAME)
+	controls.read_board(0, Vector2(0, 1), 1, 0.0)
 	_check(controls.decks[0].knob == 2, "knob held right is high")
-	controls.read_board(0, Vector2(0, 1), 0, 0.0, FRAME)
+	controls.read_board(0, Vector2(0, 1), 0, 0.0)
 	_check(controls.decks[0].knob == 1, "knob in the middle is medium")
 	_test_platter()
 	_test_board_start()
@@ -481,12 +490,12 @@ func _test_board() -> void:
 func _turn(controls: PlayerControls, deck: int, from: int, to: int, frames := 10) -> void:
 	for step in frames + 1:
 		var reading := posmod(roundi(lerpf(from, to, step / float(frames))), 256)
-		controls.read_board(deck, Vector2(reading / 127.5 - 1.0, -1.0), 0, 0.0, FRAME)
+		controls.read_board(deck, Vector2(reading / 127.5 - 1.0, -1.0), 0, 0.0)
 
 
 ## Every eighth of a turn is one segment, wherever the platter is and at every pace.
 func _test_platter() -> void:
-	for case in [[128, 159, 0], [128, 160, 1], [128, 128 + 95, 2], [128, 128 + 96, 3], [240, 240 + 64, 2], [10, 10 + 256, 5]]:
+	for case in [[128, 158, 0], [128, 160, 1], [128, 128 + 94, 2], [128, 128 + 96, 3], [240, 240 + 64, 2], [10, 10 + 256, 5]]:
 		var controls := PlayerControls.new(true)
 		controls.reset(_sample([]))
 		_turn(controls, 0, case[0], case[1])
@@ -499,8 +508,10 @@ func _test_platter() -> void:
 	_check(_port(controls, 1) == [2, 1], "the right deck is mirrored")
 	_turn(controls, 1, 64, 40)
 	_turn(controls, 1, 40, 40, 40)
-	_turn(controls, 1, 40, 20)
-	_check(_port(controls, 1) == [2, 1], "an unfinished eighth is forgotten after a rest")
+	_check(_port(controls, 1) == [2, 1], "the hand may rest in the middle of an eighth")
+	_turn(controls, 1, 40, 64, 1)
+	_turn(controls, 1, 64, 40)
+	_check(_port(controls, 1) == [2, 1], "the board takes an unfinished eighth back")
 	controls.let_go()
 	_turn(controls, 1, 200, 200)
 	_check(_port(controls, 1) == [2, 1], "turning in the pause moves nothing")
@@ -517,9 +528,9 @@ func _test_board_start() -> void:
 		chart.starts[0].wheel = 4.0 / 6.0
 		var controls := PlayerControls.new(true)
 		controls.reset(chart)
-		controls.read_board(0, Vector2(0, 1), 0, case[0], FRAME)
+		controls.read_board(0, Vector2(0, 1), 0, case[0])
 		_check(_port(controls, 0) == [2, 4], "a wide port has to fit")
-		controls.read_board(0, Vector2(0, -0.3), 0, case[0], FRAME)
+		controls.read_board(0, Vector2(0, -0.3), 0, case[0])
 		_check(_port(controls, 0)[1] == 2 and _port(controls, 0)[0] == (case[1] if case[0] > 0.0 else 3), "slider moved at beat %.0f: %s" % [case[0], _port(controls, 0)])
 
 
@@ -530,11 +541,11 @@ func _test_shaky_board() -> void:
 		var controls := PlayerControls.new(true)
 		controls.reset(_sample([]))
 		var at := slider / 20.0 - 1.0
-		controls.read_board(0, Vector2(0, at), 0, 0.0, FRAME)
+		controls.read_board(0, Vector2(0, at), 0, 0.0)
 		var changes := 0
 		var before := _port(controls, 0)
 		for step in 600:
-			controls.read_board(0, Vector2(randf_range(-0.05, 0.05), at + randf_range(-0.05, 0.05)), 0, 0.0, FRAME)
+			controls.read_board(0, Vector2(randf_range(-0.05, 0.05), at + randf_range(-0.05, 0.05)), 0, 0.0)
 			var now := _port(controls, 0)
 			changes += int(now != before)
 			before = now

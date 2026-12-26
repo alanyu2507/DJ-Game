@@ -20,6 +20,7 @@ public:
     dj::CommandPayload build(uint32_t nowMs);
 
     bool gameAlive(uint32_t nowMs) const;
+    uint8_t clicksPerTurn(int side) const { return dj::clicksPerTurn(command_.platter[side].flags); }
 
 private:
     enum class Source : uint8_t { None, Game, Rumble };

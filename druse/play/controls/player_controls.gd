@@ -28,11 +28,13 @@ const STICK_WIDEN := 6.0
 ## A thumb can't stop dead, so next to its goal the port moves at this share of the speed.
 const NEAR_SPEED := 0.45
 
-## Readings in a full turn of the board's turntable, and in the eighth that moves the port one segment.
+## A full turn of the board's turntable moves the port this many segments, each with a click.
+const BOARD_CLICKS := 8
+## Readings in a full turn, and from one click to the next.
 const BOARD_CIRCLE := 256
-const BOARD_STEP := 32
-## Seconds without turning after which an unfinished eighth is forgotten.
-const BOARD_FORGET := 0.5
+const BOARD_STEP := BOARD_CIRCLE / BOARD_CLICKS
+## A step may count this many readings before its click, never after it.
+const BOARD_SLACK := 1
 ## Steps, as counted from the middle of the current one, at which the slider takes the next one.
 ## Half a step is the edge; the rest keeps a shaky reading from going back and forth.
 const BOARD_LEAVE := 0.7
@@ -78,22 +80,19 @@ class Push:
 
 
 ## The board's turntable, which gives steps. The next one always takes a whole eighth from the last.
+## When the hand lets go, the board itself takes back what was left of an unfinished one.
 class Platter:
 	const UNKNOWN := -1
 	var angle := UNKNOWN
 	var turned := 0
-	var still := 0.0
 
-	func steps(axis: float, delta: float) -> int:
+	func steps(axis: float) -> int:
 		var now := clampi(roundi((axis + 1.0) * 0.5 * (BOARD_CIRCLE - 1)), 0, BOARD_CIRCLE - 1)
 		var half := BOARD_CIRCLE / 2
 		var moved := 0 if angle == UNKNOWN else posmod(now - angle + half, BOARD_CIRCLE) - half
 		angle = now
-		still = 0.0 if moved else still + delta
-		if still > BOARD_FORGET:
-			turned = 0
 		turned += moved
-		var whole := turned / BOARD_STEP
+		var whole := (turned + signi(turned) * BOARD_SLACK) / BOARD_STEP
 		turned -= whole * BOARD_STEP
 		return whole
 
@@ -160,7 +159,7 @@ func poll(beat: float, delta: float) -> void:
 			if board:
 				var low := Input.is_joy_button_pressed(pads[0], PADS[i].down)
 				var high := Input.is_joy_button_pressed(pads[0], PADS[i].up)
-				read_board(i, stick, int(high) - int(low), beat, delta)
+				read_board(i, stick, int(high) - int(low), beat)
 			else:
 				read_stick(i, stick, beat, delta)
 		deck.struck = _presses[i].has("strike")
@@ -179,9 +178,9 @@ func read_stick(i: int, stick: Vector2, beat: float, delta: float) -> void:
 
 
 ## The board's turntable and slider as a stick, y up, and its knob as -1, 0 or 1.
-func read_board(i: int, stick: Vector2, knob: int, beat: float, delta: float) -> void:
+func read_board(i: int, stick: Vector2, knob: int, beat: float) -> void:
 	var port := _ports[i]
-	var turn := _platters[i].steps(stick.x, delta) * int(upward(i))
+	var turn := _platters[i].steps(stick.x) * int(upward(i))
 	if turn or beat >= 0.0:
 		_waiting[i] = -1
 	port.turn(turn)

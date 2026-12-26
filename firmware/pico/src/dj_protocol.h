@@ -95,7 +95,10 @@ enum CommandFlag : uint8_t {
 
 enum PlatterCommandFlag : uint8_t {
     PLATTER_SPIN = 1 << 0,
+    PLATTER_CLICKS = 0xF0,        // the upper four bits: clicks per turn while held, 0 for none
 };
+
+constexpr uint8_t clicksPerTurn(uint8_t platterCommandFlags) { return platterCommandFlags >> 4; }
 
 struct PlatterCommand {
     uint8_t flags;                // PlatterCommandFlag

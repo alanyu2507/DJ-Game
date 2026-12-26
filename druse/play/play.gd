@@ -45,6 +45,7 @@ func _ready() -> void:
 	settings.load(SETTINGS) # stays empty the first time
 	_text.board = settings.get_value("controls", "board", false)
 	_turntables.use_settings(settings)
+	_turntables.clicks = PlayerControls.BOARD_CLICKS
 	if _text.board:
 		_turntables.connect_board()
 	for level in _levels:

@@ -76,7 +76,7 @@ typedef struct {              // type 2, 52 bytes
 } TelemetryPayload;
 
 typedef struct {              // 20 bytes
-    uint8_t  flags;              // bit 0: spin
+    uint8_t  flags;              // bit 0: spin, bits 4-7: clicks per turn while held (0 = none)
     float    targetVelocity;     // turns per second, positive = clockwise (33 1/3 rpm = 0.556)
     float    resistance;         // 0.0 = normal feel, 1.0 = heaviest
     float    vibrationStrength;  // 0.0-1.0 of the STM32's limit
@@ -120,6 +120,15 @@ While a platter's spin bit is set, a hand can take it over at any time, also whi
 - `positionTurns` and `velocity` stay true and continuous through all of this. `targetVelocity` is 0 while held and then ramps up from the platter's real speed.
 - Clearing the spin bit or "enable motors", a lost link and a fault all end "held" and do what they always do.
 - STATE flag bit 1 tells the Pico that this firmware detects holds. Without it, the Pico guesses from the speed.
+
+## Clicks
+
+While a platter is held, the hand feels a click after each part of a turn, so the player knows that the bar has moved. Bits 4 to 7 of the platter's command flags say how many clicks a full turn has: 3 for every third of a turn, 8 for every eighth, 0 for none.
+
+- The first click comes one part after the place where the hand took hold, in either direction. Going back needs a full part from the last click. Every new hold starts over.
+- A click is extra resistance over the last bit before that place, which vanishes as soon as the place is reached. Like the drag, it only works against the movement: it never pulls or pushes, and a still platter feels nothing.
+- The number can change at any time. The parts then count from where the platter is.
+- When the hold ends, the Pico turns stick X back to the last click.
 
 ## Vibration
 

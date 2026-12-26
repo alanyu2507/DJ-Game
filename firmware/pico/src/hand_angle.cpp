@@ -11,7 +11,18 @@ constexpr float STEPS = 256.0f;   // per turn
 // The short way around from one place on the circle to another.
 float shortWay(float steps) { return steps - STEPS * roundf(steps / STEPS); }
 
+float wrap(float steps) { return steps - STEPS * floorf(steps / STEPS); }
+
+int wholeStep(float steps) { return static_cast<int>(lroundf(steps)) % static_cast<int>(STEPS); }
+
 }  // namespace
+
+void HandAngle::setClicks(uint8_t perTurn) {
+    if (perTurn == clicks_) return;
+    clicks_ = perTurn;
+    click_ = wrap(click_ + past_);   // the new ones count from here
+    past_ = 0.0f;
+}
 
 void HandAngle::add(const dj::PlatterState &platter, bool detectsHolds, float seconds) {
     constexpr uint8_t USABLE = dj::PLATTER_ONLINE | dj::PLATTER_ENCODER_OK;
@@ -28,12 +39,27 @@ void HandAngle::add(const dj::PlatterState &platter, bool detectsHolds, float se
         havePosition_ = true;
         return;
     }
-    if (!inHand || fabsf(moved) > 0.5f) return;   // no hand is that fast: the encoder started over
+    if (inHand_ && !inHand) letGo();
+    inHand_ = inHand;
+    if (inHand && fabsf(moved) <= 0.5f) turn(moved * STEPS);   // faster: the encoder started over
+}
 
-    exact_ = fmodf(exact_ + moved * STEPS + STEPS, STEPS);
-    if (fabsf(shortWay(exact_ - shown_)) > config::HAND_ANGLE_SLACK) {
-        shown_ = static_cast<int>(lroundf(exact_)) % static_cast<int>(STEPS);
+void HandAngle::turn(float steps) {
+    past_ += steps;
+    const float apart = clicks_ ? STEPS / clicks_ : STEPS;
+    while (fabsf(past_) >= apart - config::HAND_ANGLE_SLACK) {
+        const float click = copysignf(apart, past_);
+        click_ = wrap(click_ + click);
+        past_ -= click;
     }
+    const float exact = wrap(click_ + past_);
+    if (fabsf(shortWay(exact - shown_)) > config::HAND_ANGLE_SLACK) shown_ = wholeStep(exact);
+}
+
+void HandAngle::letGo() {
+    if (!clicks_) return;
+    past_ = 0.0f;
+    shown_ = wholeStep(click_);
 }
 
 // A platter that its motor doesn't drive is always in the player's hand, once it has run down.

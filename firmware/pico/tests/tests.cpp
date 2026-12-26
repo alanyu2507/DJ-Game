@@ -230,6 +230,45 @@ void testHeldPlatter() {
     CHECK(near(p.run(100), stopped + 64, 1));
 }
 
+// The angle counts from click to click, and a part that wasn't finished is gone after letting go.
+void testClicks() {
+    for (const int clicks : {3, 8}) {
+        const float part = 256.0f / clicks;
+        Platter p;
+        p.controls.setClicks(0, static_cast<uint8_t>(clicks));
+        p.state.flags = STATE_COMMANDS_ARRIVING | STATE_DETECTS_HOLDS;
+        p.target = p.speed = SPIN;
+        float expected = 128.0f;
+        const auto turn = [&p](float turns) {   // half a turn per second
+            p.held = true;
+            p.speed = turns > 0.0f ? 0.5f : -0.5f;
+            p.run(static_cast<int>(lroundf(fabsf(turns) * 1000.0f)) * 2);
+            p.speed = 0.0f;
+            p.run(100);
+        };
+        const auto letGo = [&p] {
+            p.held = false;
+            p.speed = SPIN;
+            p.run(300);
+        };
+        p.run(300);
+        for (int i = 0; i < 40; ++i) {          // many holds, each a little over one part
+            turn(1.3f / clicks);
+            CHECK(near(p.angle, static_cast<int>(lroundf(expected + 1.3f * part)) & 0xFF, 2));
+            letGo();
+            expected = fmodf(expected + part, 256.0f);
+            CHECK(near(p.angle, static_cast<int>(lroundf(expected)), 1));
+        }
+        const uint8_t before = p.angle;
+        turn(-0.8f / clicks);                   // not far enough
+        letGo();
+        CHECK(p.angle == before);
+        turn(-2.2f / clicks);
+        letGo();
+        CHECK(near(p.angle, static_cast<int>(lroundf(before - 2.0f * part)) & 0xFF, 1));
+    }
+}
+
 // With older STM32 firmware, the Pico has to notice the hand by itself.
 void testOlderStm32() {
     Platter p;
@@ -342,6 +381,12 @@ void testCommanderSafety() {
     CommandPayload command = commander.build(1010);
     CHECK(command.flags == (COMMAND_PC_ALIVE | COMMAND_ENABLE_MOTORS));
     CHECK(command.platter[0].flags == PLATTER_SPIN && command.platter[0].targetVelocity == 0.556f);
+    CommandPayload clicking = spinning();
+    clicking.platter[1].flags = 0x3F;           // three clicks, and bits that mean nothing yet
+    commander.onGameCommand(clicking, 1000);
+    CHECK(commander.build(1005).platter[1].flags == (PLATTER_SPIN | 0x30) && commander.clicksPerTurn(1) == 3);
+    commander.onGameCommand(spinning(), 1000);
+    CHECK(commander.clicksPerTurn(1) == 0);
 
     // The game hangs: idle within 100 ms, counting the wait for the next COMMAND.
     CHECK(!isIdle(commander.build(1079)));
@@ -471,6 +516,7 @@ int main() {
     testDamagedStream();
     testControls();
     testHeldPlatter();
+    testClicks();
     testOlderStm32();
     testSliderHolds();
     testKnobRegions();

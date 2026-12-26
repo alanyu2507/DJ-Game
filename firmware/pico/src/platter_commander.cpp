@@ -28,7 +28,7 @@ void PlatterCommander::onGameCommand(const dj::CommandPayload &wanted, uint32_t 
     for (int side = 0; side < 2; ++side) {
         const dj::PlatterCommand &from = wanted.platter[side];
         dj::PlatterCommand &to = command_.platter[side];
-        to.flags = from.flags & dj::PLATTER_SPIN;
+        to.flags = from.flags & (dj::PLATTER_SPIN | dj::PLATTER_CLICKS);
         to.targetVelocity = limit(from.targetVelocity, 0.0f, config::MAX_TARGET_TURNS_PER_SECOND);
         to.resistance = limit(from.resistance, 0.0f, 1.0f);
         if (from.vibrationId != gameVibrationId_[side]) {

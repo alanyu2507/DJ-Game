@@ -45,6 +45,8 @@ enum State {
 
 ## Off keeps the motors still, for playing with free platters.
 var motors := true
+## How many times the hand feels a click in a full turn, up to 15: once per step of the game.
+var clicks := 0
 var speed := SPEED
 var resistance := RESISTANCE
 
@@ -161,6 +163,7 @@ func update() -> void:
 	_sent_at = now
 	for deck in 2:
 		_platters[deck].speed = speed
+		_platters[deck].clicks = clicks
 		_platters[deck].resistance = resistance
 		if _state == State.RUNNING:
 			_keep_humming(deck, now)

@@ -31,6 +31,9 @@ struct GamepadState {
 // knob and button do too, and its left ones play the right side.
 class Controls {
 public:
+    // Clicks per turn that the hand feels in a held platter, as the game asked for.
+    void setClicks(int side, uint8_t perTurn) { hand_[side].setClicks(perTurn); }
+
     GamepadState map(const dj::StatePayload &state);
 
     // Without an STM32: everything let go. The platters' angles stay, or the game would see a jump.

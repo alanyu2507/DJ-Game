@@ -27,7 +27,7 @@ Tab shows the frame rate.
 - **Board**: a custom board that shows up as a DualSense with the mapping above, where each turntable goes with
   the slider, knob and button of the opposite side. Sideways is how far the hand has turned the turntable: a
   full turn goes once through the 256 readings and starts over, and it rests while only the motor turns it.
-  Every eighth of a turn moves the port one segment. Up / down is the slider's position itself. The knob holds
+  Every eighth of a turn moves the port one segment, and the board makes the hand feel a click there. Up / down is the slider's position itself. The knob holds
   D-pad left or Square for low, D-pad right or Circle for high, and nothing for medium.
 
 ### Segments

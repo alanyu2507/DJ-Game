@@ -8,12 +8,15 @@ const VERSION := 1
 const PLATTERS := 1
 const ENABLE_MOTORS := 0x02
 const SPIN := 0x01
+const CLICKS_SHIFT := 4
 const SIZE := 64
 const PLATTER_AT := [6, 26]
 
 class Platter:
 	## Turns per second, clockwise.
 	var speed := 0.0
+	## How many a hand feels in a full turn, up to 15.
+	var clicks := 0
 	## 0 is the feel tuned into the STM32, up to 1 adds to it.
 	var resistance := 0.0
 	var strength := 0.0
@@ -38,7 +41,7 @@ static func pack(motors: bool, platters: Array[Platter]) -> PackedByteArray:
 	for deck in 2:
 		var at: int = PLATTER_AT[deck]
 		var platter := platters[deck]
-		bytes[at] = SPIN if platter.speed != 0.0 else 0
+		bytes[at] = (SPIN if platter.speed != 0.0 else 0) | platter.clicks << CLICKS_SHIFT
 		bytes.encode_float(at + 1, platter.speed)
 		bytes.encode_float(at + 5, platter.resistance)
 		bytes.encode_float(at + 9, platter.strength)

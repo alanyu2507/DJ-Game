@@ -108,6 +108,7 @@ int main() {
         usb_device::poll();
 
         const bool linkAlive = stm32_link::alive();
+        for (int side = 0; side < 2; ++side) controls.setClicks(side, commander.clicksPerTurn(side));
         usb_device::sendInput(linkAlive ? controls.map(stm32_link::state()) : controls.released());
 
         if (commandTimer.due(nowMs())) {
