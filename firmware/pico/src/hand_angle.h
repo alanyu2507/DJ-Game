@@ -1,6 +1,7 @@
 // How far a hand has turned a platter. The motor's own turning never counts.
 //
 // With clicks, the hand feels one after each part of a turn, counted from where it took hold.
+// In the angle they are always at 128 and whole parts from there, so the game knows the next one.
 // When it lets go, the angle goes back to the last click, so a part that wasn't finished is gone
 // in the game too, and the next hold starts even with the STM32's clicks.
 // No hardware in here, so the tests run it on a PC.
@@ -39,6 +40,7 @@ private:
     float lastPosition_ = 0.0f;
     bool havePosition_ = false;
     bool inHand_ = false;
+    bool held_ = false;
     bool driven_ = false;
     bool coasting_ = false;        // the motor went off, and the platter is still running down
 };

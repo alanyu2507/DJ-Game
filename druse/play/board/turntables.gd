@@ -43,10 +43,21 @@ enum State {
 	LAPSED, ## the game froze for long or the board was unplugged; only the player may start them again
 }
 
+enum Feel {
+	SPIN_UNTIL_HELD, ## turns until a hand holds it, and then goes along with the hand
+	SPIN, ## just turns, for a platter that nobody plays; a hand may hold it, but that says nothing
+	BY_HAND, ## stands still and is turned by hand, for a platter in play
+}
+
+## Going to BY_HAND takes this long at most, because a spinning platter has to stop first.
+const BRAKE_MS := 600
+
 ## Off keeps the motors still, for playing with free platters.
 var motors := true
 ## How many times the hand feels a click in a full turn, up to 15: once per step of the game.
 var clicks := 0
+## Per platter, and it may change while they run.
+var feel: Array[Feel] = [Feel.SPIN_UNTIL_HELD, Feel.SPIN_UNTIL_HELD]
 var speed := SPEED
 var resistance := RESISTANCE
 
@@ -163,7 +174,8 @@ func update() -> void:
 	_sent_at = now
 	for deck in 2:
 		_platters[deck].speed = speed
-		_platters[deck].clicks = clicks
+		_platters[deck].by_hand = feel[deck] == Feel.BY_HAND
+		_platters[deck].clicks = 0 if feel[deck] == Feel.SPIN else clicks # only with clicks are holds noticed
 		_platters[deck].resistance = resistance
 		if _state == State.RUNNING:
 			_keep_humming(deck, now)

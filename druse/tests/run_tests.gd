@@ -254,7 +254,14 @@ func _test_turntables() -> void:
 	OS.delay_msec(Turntables.SEND_EVERY_MS)
 	tables.update()
 	_check(line.sent[-1][6] == 0x31 and line.sent[-1][26] == 0x31, "a click at every third of a turn")
+	tables.feel = [Turntables.Feel.BY_HAND, Turntables.Feel.SPIN]
+	OS.delay_msec(Turntables.SEND_EVERY_MS)
+	tables.update()
+	_check(line.sent[-1][6] == 0x32 and line.sent[-1].decode_float(7) == 0.0, "a platter in play is turned by hand")
+	_check(line.sent[-1][26] == 0x01 and line.sent[-1].decode_float(27) == 0.5, "and the other one only spins")
+	tables.feel = [Turntables.Feel.SPIN_UNTIL_HELD, Turntables.Feel.SPIN_UNTIL_HELD]
 	tables.clicks = 0
+	line.sent.remove_at(1)
 	line.sent.remove_at(1)
 	OS.delay_msec(Turntables.SEND_EVERY_MS)
 	tables.update()
@@ -417,7 +424,7 @@ func _test_log(tables: Turntables, line: FakeLine) -> void:
 	log_ = null
 	var words := FileAccess.get_file_as_string(path)
 	_check(words.count("game: motors running") == 2, "the log has a line per change")
-	_check("left held by a hand   right motor on" in words, "and tells a hold from a fault")
+	_check("left in the hand   right motor on" in words, "and tells a hold from a fault")
 	_check("stutter: 200 ms" in words and "longest frame 5000 ms, picture" in words, "and how smoothly the game ran")
 	DirAccess.remove_absolute(path)
 
