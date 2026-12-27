@@ -167,6 +167,11 @@ func _test_platter() -> void:
 			if ring.third != was:
 				was = ring.third
 				places.append(posmod(reading, 256))
+	player.read_board(0, Vector2(_axis(0), 0.0))
+	_check(ring.third == RingChart.START_THIRD, "at its zero the platter holds the bar where it starts")
+	turn.call(0, 150)
+	places.clear()
+	ring.turned = 0
 	turn.call(150, 150 + 256 * 3 + 1)
 	_check(places.size() == 9 and ring.turned == 9, "three turns of the platter are nine thirds: %s" % str(places))
 	_check(absi(places[0] - 213) <= 3 and absi(places[1] - 43) <= 3 and absi(places[2] - 128) <= 3, "the bar moves at the clicks: %s" % str(places))
@@ -228,6 +233,7 @@ func _test_single() -> void:
 	_check(player.rings[0].slot == 0, "a slider that rests leaves it alone")
 	player.read_board(0, Vector2(_axis(10), 1.0))
 	_check(player.rings[0].slot == 2, "until it moves")
+	player.poll(0.0, RingPlayer.SETTLING)
 	for reading in range(10, 140):
 		player.read_board(1, Vector2(_axis(reading), -1.0))
 	_check(player.rings[0].third == player._platters[1].zone and player.turning == 1, "either turntable turns it")
@@ -299,7 +305,7 @@ func _test_spins() -> void:
 		hand.rings[1].third = 0
 		hand.listen(resting, 10.0, FRAME) # rests
 		_check(hand.rings[1].third == 0, "a resting bar stays")
-		hand.read_board(1, Vector2(_axis(170 + third * 85), 0.0))
+		hand.read_board(1, Vector2(_axis(third * 85), 0.0))
 		_check(hand.rings[1].third == third, "a circle that wakes up has its bar where the turntable stands")
 		hand.rest(1)
 	_check(resting.spins(1, 10.0), "and its turntable spins before that")

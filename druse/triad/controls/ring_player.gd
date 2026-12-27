@@ -26,6 +26,8 @@ const SLIDES := 4.0
 ## How far past the edge of a height the board's slider has to go to change it, in heights. The rest
 ## keeps a shaky reading from going back and forth.
 const SLIDER_MARGIN := 0.12
+## Seconds after a start or a pause until the board knows where its platters stand.
+const SETTLING := 1.0
 
 
 ## The board's turntable. Its clicks are the borders between three zones, and the zone it stands in is
@@ -33,8 +35,9 @@ const SLIDER_MARGIN := 0.12
 class Platter:
 	const CIRCLE := 256
 	const STEP := CIRCLE / 3.0
-	## One of the readings with a click. The others are a third of a turn away.
-	const CLICK := 128.0
+	## One of the readings with a click, the start of the first zone. The others are a third of a turn away.
+	## The platter's zero is in the middle of that zone, and there the bar points outwards.
+	const CLICK := CIRCLE - STEP / 2.0
 	## How far past a click it has to be, in readings, so a shaky one right at it moves nothing.
 	const MARGIN := 2.0
 	const UNKNOWN := -1
@@ -66,6 +69,7 @@ var _presses: Array[bool] = [false, false]
 var _slots: Array[int] = [RingChart.START_SLOT, RingChart.START_SLOT]
 ## The side whose turntable turned last.
 var turning := 0
+var _settling := 0.0
 
 
 func _init(is_board := false, is_single := false) -> void:
@@ -93,6 +97,7 @@ func rest(deck: int) -> void:
 
 ## The turntables may turn unseen now, as in the pause.
 func let_go() -> void:
+	_settling = SETTLING
 	for platter in _platters:
 		platter.let_go()
 	_presses = [false, false]
@@ -114,6 +119,7 @@ func _buttons(i: int) -> Array:
 
 
 func poll(_beat: float, delta: float) -> void:
+	_settling -= delta
 	var pads := Input.get_connected_joypads()
 	for ring in rings:
 		ring.held = false
@@ -147,7 +153,7 @@ func read_stick(i: int, stick: Vector2, delta: float) -> void:
 
 ## The board's turntable and slider as a stick, y up.
 func read_board(i: int, stick: Vector2) -> void:
-	var fresh := _platters[i].zone == Platter.UNKNOWN
+	var fresh := _platters[i].zone == Platter.UNKNOWN or _settling > 0.0
 	# With a single circle the turntable that is turned decides, not the one that is only there
 	if _platters[i].read(stick.x) and not (single and fresh and i != turning):
 		_turn(i, wrapi(_platters[i].zone - rings[i].third, -1, RingChart.THIRDS - 1))
