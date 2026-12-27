@@ -2,7 +2,8 @@ extends Node3D
 ## Triad: one or two circles, bars that come in from three sides, and three songs. It is a game of its own
 ## that shares its worlds, light, sound and the DJ board with Druse (play/play.gd).
 ##
-## With the DJ board, M switches or restarts its motors, - and = set their resistance, [ and ] their speed.
+## With the DJ board, M switches or restarts its motors, - and = set their resistance, [ and ] their
+## speed, and comma and period how strongly they click.
 ## Tab shows the frame-rate readout. 1 to 4 fix how large the scene is drawn, 0 is automatic.
 ## For stills:  godot --path druse res://triad/triad.tscn -- --shot=out.png --beat=40 [--size=1920x1080] [--menu] [--pace=1] [--level=rockabye] [--single]
 ##   (add --off=1 to see what mistakes look like)
@@ -14,6 +15,8 @@ const MENU_CALM := 0.8
 ## Seconds to hold both buttons to pause, for a board that has no others. Long bars for both hands
 ## are shorter than this, and while one is held the time doesn't count.
 const HOLD_TO_PAUSE := 1.6
+## Seconds in which both turntables can be tried out after their clicks were changed outside a level.
+const TRIAL := 12.0
 
 @onready var _stage: Stage = $Stage
 @onready var _rings: Rings = $Rings
@@ -35,6 +38,8 @@ var _menu_since := -INF
 var _held := 0.0
 var _turntables := Turntables.new()
 var _log := PlayLog.new()
+## Seconds left for trying out the clicks.
+var _trial := 0.0
 
 
 func _ready() -> void:
@@ -99,6 +104,7 @@ func _fit() -> void:
 func start(watch: bool, from_beat := -INF, off := 0) -> void:
 	_load_chart()
 	_mixer.load_chart(_chart.song)
+	_end_trial()
 	_player = null if watch else RingPlayer.new(_text.board, not _text.both_decks)
 	var auto := RingAuto.new(_chart)
 	auto.off = off
@@ -125,6 +131,7 @@ func start(watch: bool, from_beat := -INF, off := 0) -> void:
 
 
 func _show_menu() -> void:
+	_end_trial()
 	_mixer.stop()
 	_menu_since = _live.clock
 	_text.in_menu = true
@@ -156,6 +163,7 @@ func _timing() -> String:
 
 
 func _set_paused(paused: bool) -> void:
+	_end_trial()
 	_text.paused = paused
 	_live.paused = paused
 	_mixer.set_paused(paused)
@@ -164,9 +172,9 @@ func _set_paused(paused: bool) -> void:
 	_turn_platters()
 
 
-## The board only drives the turntables while someone plays.
+## The board only drives the turntables while someone plays or tries out their clicks.
 func _turn_platters() -> void:
-	if _player and _text.board and not _text.paused:
+	if _text.board and (_trial > 0.0 or _player and not _text.paused):
 		_turntables.spin()
 	else:
 		_turntables.stop()
@@ -240,8 +248,9 @@ func _process(delta: float) -> void:
 		humming = humming or on
 	if humming and _player and not _text.board:
 		_rumble(0.22, 0.0, 0.1) # a gamepad hums while a long bar is held
+	_follow_trial(delta)
 	for deck in 2:
-		_turntables.feel[deck] = Turntables.Feel.SPIN if _session != null and _chart.spins(deck, _session.beat) else Turntables.Feel.BY_HAND
+		_turntables.feel[deck] = Turntables.Feel.SPIN if _trial <= 0.0 and _session != null and _chart.spins(deck, _session.beat) else Turntables.Feel.BY_HAND
 	_turntables.update()
 	_text.stopped = _turntables.stopped()
 	_draw_scene(delta)
@@ -297,6 +306,12 @@ func _input(event: InputEvent) -> void:
 		_menu_input(event)
 	elif _is(event, JOY_BUTTON_START, KEY_SPACE) or _is(event, JOY_BUTTON_INVALID, KEY_ESCAPE):
 		_set_paused(not _text.paused)
+	elif _text.paused and _is(event, JOY_BUTTON_DPAD_LEFT):
+		_change_clicks(-1)
+	elif _text.paused and _is(event, JOY_BUTTON_DPAD_RIGHT):
+		_change_clicks(1)
+	elif _text.paused and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_click_on(event.position)
 	elif _text.paused and _is(event, JOY_BUTTON_RIGHT_STICK):
 		_set_paused(false)
 	elif _text.paused and (_is(event, JOY_BUTTON_LEFT_STICK) or _is(event, JOY_BUTTON_B, KEY_BACKSPACE)):
@@ -337,10 +352,14 @@ func _menu_input(event: InputEvent) -> void:
 	elif _is(event, JOY_BUTTON_INVALID, KEY_ESCAPE):
 		get_tree().quit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		for id: String in _text.buttons:
-			if _text.buttons[id].has_point(event.position):
-				_click(id)
-				break
+		_click_on(event.position)
+
+
+func _click_on(place: Vector2) -> void:
+	for id: String in _text.buttons:
+		if _text.buttons[id].has_point(place):
+			_click(id)
+			break
 
 
 func _click(id: String) -> void:
@@ -352,6 +371,7 @@ func _click(id: String) -> void:
 		"pace": _text.pace = int(id.get_slice(" ", 1))
 		"board": _use_board(id.ends_with("1"))
 		"decks": _use_circles(id.ends_with("1"))
+		"clicks": _change_clicks(int(id.get_slice(" ", 1)))
 
 
 func _use_circles(both: bool) -> void:
@@ -360,12 +380,47 @@ func _use_circles(both: bool) -> void:
 
 
 func _use_board(board: bool) -> void:
+	_end_trial()
 	_text.board = board
 	if board:
 		_turntables.connect_board()
 	else:
 		_turntables.disconnect_board()
 	_save_settings()
+
+
+## Outside a level the motors come on for a while, without turning, so the new strength can be felt.
+func _change_clicks(steps: int) -> void:
+	if not _text.board:
+		return
+	_turntables.change_click_strength(steps)
+	if _text.in_menu or _text.paused:
+		_trial = TRIAL
+		_turn_platters()
+	_save_settings()
+
+
+## The motors stop first, so a level starts them anew with its own feel.
+func _end_trial() -> void:
+	if _trial > 0.0:
+		_turntables.stop()
+	_trial = 0.0
+
+
+func _follow_trial(delta: float) -> void:
+	_text.click_strength = _turntables.click_strength
+	_text.click_note = ""
+	if _trial <= 0.0:
+		return
+	_trial -= delta
+	if _trial <= 0.0:
+		_turn_platters()
+	elif not _turntables.is_linked():
+		_text.click_note = "The board is not connected"
+	elif not _turntables.motors:
+		_text.click_note = "The motors are off, M starts them"
+	else:
+		_text.click_note = "Turn a platter to feel it"
 
 
 func _save_settings() -> void:
@@ -399,10 +454,12 @@ func _turntable_keys(key: Key) -> void:
 		KEY_EQUAL: _turntables.change_resistance(1)
 		KEY_BRACKETLEFT: _turntables.change_speed(-1)
 		KEY_BRACKETRIGHT: _turntables.change_speed(1)
+		KEY_COMMA: _change_clicks(-1)
+		KEY_PERIOD: _change_clicks(1)
 		_: return
 	_turn_platters()
 	_save_settings()
-	_readout.show()
+	_readout.visible = _readout.visible or not (key == KEY_COMMA or key == KEY_PERIOD) or not (_text.in_menu or _text.paused)
 
 
 func _describe_picture() -> String:

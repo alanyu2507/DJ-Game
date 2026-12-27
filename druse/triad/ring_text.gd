@@ -28,6 +28,12 @@ const LEFT := -Rings.MENU_AT.x
 const RIGHT := Rings.MENU_AT.x
 
 
+## How strongly the board's turntables click, 1 is as they were tuned.
+var click_strength := 1.0
+## What to do to feel the new strength, or why it can't be felt. Empty most of the time.
+var click_note := ""
+
+
 ## There are no parts of the dial to name.
 func _draw_stems() -> void:
 	pass
@@ -79,6 +85,8 @@ func _draw_menu() -> void:
 	_label(SERIF, "Triad", _at(0, 0.86), 0.22)
 	_draw_level()
 	_choice("board", "Controller", _key("board"), CONTROLLERS, int(board), -0.34, LEFT)
+	if board:
+		_draw_clicks(LEFT, -0.555, ",   .")
 	_choice("decks", "Circles", _key("decks"), CIRCLES, int(both_decks), 0.44, RIGHT)
 	_choice("pace", "Pace", _key("pace"), PACES, pace, 0.20, RIGHT)
 	_button("play", "Play", _key("play"), _at(RIGHT, -0.12))
@@ -113,6 +121,19 @@ func _draw_pause() -> void:
 	_label(SANS, "%s  Resume     %s  Menu" % [_key("resume"), _key("leave")], _at(0, -0.08), 0.042)
 	if not watching:
 		_label(SANS, "%d%% pure so far" % roundi(session.purity() * 100.0), _at(0, -0.16), 0.045)
+	if board:
+		_draw_clicks(0, -0.31, "Right knob" if has_pad else ",   .")
+
+
+## The strength of the clicks, with a minus and a plus to click on.
+func _draw_clicks(x: float, y: float, keys: String) -> void:
+	var color := colors.glass_text if in_menu else _outside
+	_write(SANS, click_note if click_note else "Click strength   " + keys, _at(x, y), 0.040, Color(color, 1.0 if click_note else 0.7))
+	_write(SERIF, "%d%%" % roundi(click_strength * 100.0), _at(x, y - 0.095), 0.075, color)
+	for way in [-1, 1]:
+		var spot := _at(x + 0.20 * way, y - 0.095)
+		_write(SERIF, "−" if way < 0 else "+", spot, 0.085, color)
+		buttons["clicks %d" % way] = Rect2(spot - Vector2(0.07, 0.085) * _unit, Vector2(0.14, 0.12) * _unit)
 
 
 func _draw_help() -> void:
