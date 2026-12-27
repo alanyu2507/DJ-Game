@@ -28,11 +28,12 @@ const SLIDES := 4.0
 const SLIDER_MARGIN := 0.12
 
 
-## The board's turntable: thirds counted from where the hand took hold. The board itself takes an
-## unfinished third back when the hand lets go, so nothing is forgotten here.
+## The board's turntable: thirds counted between its clicks, which always lie at the same readings.
 class Platter:
 	const CIRCLE := 256
 	const STEP := CIRCLE / 3.0
+	## One of the readings with a click. The others are a third of a turn away.
+	const CLICK := 128.0
 	## A third isn't a whole number of readings, so the last bit is given away.
 	const TOLERANCE := 1.5
 	const UNKNOWN := -1
@@ -43,6 +44,8 @@ class Platter:
 		var now := clampi(roundi((axis + 1.0) * 0.5 * (CIRCLE - 1)), 0, CIRCLE - 1)
 		if angle != UNKNOWN:
 			turned += posmod(now - angle + CIRCLE / 2, CIRCLE) - CIRCLE / 2
+		else:
+			turned = fposmod(now - CLICK + STEP / 2.0, STEP) - STEP / 2.0 # from the nearest click
 		angle = now
 		var whole := 0
 		while absf(turned) >= STEP - TOLERANCE:
@@ -85,6 +88,11 @@ func reset(chart: Chart) -> void:
 func wake(deck: int) -> void:
 	if board:
 		rings[deck].slot = _slots[deck]
+
+
+## Nothing that the turntable did in the meantime counts when the circle wakes up.
+func rest(deck: int) -> void:
+	_platters[deck].let_go()
 
 
 ## The turntables may turn unseen now, as in the pause.

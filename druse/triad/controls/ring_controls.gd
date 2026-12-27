@@ -39,6 +39,8 @@ func listen(level: RingChart, beat: float, delta: float) -> void:
 		var way := level.listens(deck, beat)
 		if way == RingChart.Way.WHOLE and ways[deck] != way:
 			wake(deck)
+		if way == RingChart.Way.REST:
+			rest(deck)
 		ways[deck] = way
 		before.append(Vector2i(rings[deck].turned, rings[deck].third))
 	poll(beat, delta)
@@ -57,6 +59,11 @@ func listen(level: RingChart, beat: float, delta: float) -> void:
 
 ## A circle gets its slider and button back.
 func wake(_deck: int) -> void:
+	pass
+
+
+## A circle rests, and its turntable may spin by itself.
+func rest(_deck: int) -> void:
 	pass
 
 

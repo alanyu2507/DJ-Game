@@ -18,6 +18,8 @@ enum Way { REST, SPIN, WHOLE }
 const HANDOVER := 4.0
 ## The same for the slider and the button of a circle that was only turned before. Its bars are over by then.
 const HANDOVER_WHOLE := 2.0
+## Seconds that a turntable gets to stop spinning before its circle can be moved.
+const BRAKING := 1.0
 
 class Note:
 	var beat: float
@@ -103,6 +105,13 @@ func stretch_at(beat: float) -> int:
 ## How a circle is played on a beat.
 func way(deck: int, beat: float) -> Way:
 	return Way.WHOLE if stretches.is_empty() else stretches[stretch_at(beat)].way(deck)
+
+
+## Whether the board spins a circle's turntable on a beat: only while the circle rests. One that is
+## played stands still, so every movement is the hand's, and it has stopped before its circle wakes up.
+func spins(deck: int, beat: float) -> bool:
+	return way(deck, beat) == Way.REST and way(deck, beat + HANDOVER) == Way.REST \
+			and way(deck, beat + HANDOVER + BRAKING * song.bpm / 60.0) == Way.REST
 
 
 ## How a circle listens to the hands. Shortly before a stretch its circles wake up.

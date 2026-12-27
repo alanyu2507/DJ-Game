@@ -164,7 +164,7 @@ func _set_paused(paused: bool) -> void:
 	_turn_platters()
 
 
-## The turntables only spin while someone plays.
+## The board only drives the turntables while someone plays.
 func _turn_platters() -> void:
 	if _player and _text.board and not _text.paused:
 		_turntables.spin()
@@ -240,6 +240,8 @@ func _process(delta: float) -> void:
 		humming = humming or on
 	if humming and _player and not _text.board:
 		_rumble(0.22, 0.0, 0.1) # a gamepad hums while a long bar is held
+	for deck in 2:
+		_turntables.feel[deck] = Turntables.Feel.SPIN if _session != null and _chart.spins(deck, _session.beat) else Turntables.Feel.BY_HAND
 	_turntables.update()
 	_text.stopped = _turntables.stopped()
 	_draw_scene(delta)

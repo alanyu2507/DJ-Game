@@ -158,31 +158,35 @@ func _test_platter() -> void:
 	var platter := RingPlayer.Platter.new()
 	var steps := 0
 	var places: Array[int] = []
-	for reading in range(200, 200 + 256 * 3 + 1):
+	for reading in range(128, 128 + 256 * 3 + 1):
 		var step := platter.steps(_axis(reading))
 		steps += step
 		if step:
-			places.append(reading - 200)
+			places.append(reading - 128)
 	_check(steps == 9, "three turns of the platter are nine thirds, got %d" % steps)
 	_check(places[0] == 84 and places[2] == 255, "each comes at a third of a turn: %s" % str(places))
 	platter.let_go()
 	steps = 0
-	for reading in range(0, 60):
+	for reading in range(128, 188):
 		steps += platter.steps(_axis(reading))
 	for i in 200:
-		steps += platter.steps(_axis(59)) # a hand that rests
-	for reading in range(59, 90):
+		steps += platter.steps(_axis(187)) # a hand that rests
+	for reading in range(187, 218):
 		steps += platter.steps(_axis(reading))
 	_check(steps == 1, "a third may be turned in two goes, got %d" % steps)
-	for reading in range(89, 20, -1):
+	for reading in range(217, 148, -1):
 		steps += platter.steps(_axis(reading))
 	_check(steps == 1, "turning back takes a whole third again")
-	for reading in range(20, -2, -1):
+	for reading in range(148, 126, -1):
 		steps += platter.steps(_axis(reading))
 	_check(steps == 0, "and then it goes back, got %d" % steps)
 	platter.steps(_axis(10))
 	platter.let_go()
 	_check(platter.steps(_axis(130)) == 0, "after a pause the platter may stand anywhere")
+	for from in [150, 100]: # between two clicks, one after the click at 128 and one before it
+		platter.let_go()
+		platter.steps(_axis(from))
+		_check(platter.steps(_axis(205)) == 0 and platter.steps(_axis(213)) == 1, "a third ends at its click, also from %d" % from)
 
 
 func _test_slider() -> void:
@@ -224,7 +228,7 @@ func _test_single() -> void:
 	_check(player.rings[0].slot == 0, "a slider that rests leaves it alone")
 	player.read_board(0, Vector2(_axis(10), 1.0))
 	_check(player.rings[0].slot == 2, "until it moves")
-	for reading in range(10, 100):
+	for reading in range(10, 140):
 		player.read_board(1, Vector2(_axis(reading), -1.0))
 	_check(player.rings[0].third == 1 and player.turning == 1, "either turntable turns it")
 
@@ -257,3 +261,36 @@ func _test_ways() -> void:
 	controls.listen(chart, 8.0, FRAME)
 	_check(controls.rings[1].slot == 2, "and goes to its slider when that counts again")
 	_check(controls.ways[0] == RingChart.Way.REST, "the other one rests")
+	_test_spins()
+
+
+## The board spins only the turntable of a resting circle, and stops it before the circle wakes up.
+func _test_spins() -> void:
+	for level in RingChart.levels(true):
+		var single := RingChart.load_level(level.id, 1, true)
+		_check(not single.spins(0, 20.0) and not single.spins(1, 20.0), "%s: a single circle leaves both turntables still" % level.id)
+		var chart := RingChart.load_level(level.id, 1)
+		var spun := [0.0, 0.0]
+		var wrong := 0
+		var last := [-INF, -INF]
+		for i in int(chart.stretches[-1].start) * 10:
+			var beat := i * 0.1
+			for deck in 2:
+				if chart.spins(deck, beat):
+					spun[deck] += 0.1
+					last[deck] = beat
+					if chart.way(1 - deck, beat) != RingChart.Way.WHOLE:
+						wrong += 1
+				elif chart.listens(deck, beat) != RingChart.Way.REST and chart.song.seconds(beat - last[deck]) < RingChart.BRAKING - 0.1:
+					wrong += 1
+		_check(wrong == 0, "%s: a turntable is still before and while it is played, and both when both are" % level.id)
+		_check(spun[0] > 20.0 and spun[1] > 20.0, "%s: each turntable spins while its side rests" % level.id)
+	var resting := RingChart.load_level("rockabye", 1)
+	var hand := RingPlayer.new(true)
+	hand.reset(null)
+	for i in 60:
+		hand.read_board(1, Vector2(_axis(i * 5 % 256), 0.0))
+		hand.rest(1)
+	hand.rings[1] = RingControls.Ring.new()
+	hand.read_board(1, Vector2(_axis(59 * 5 % 256), 0.0))
+	_check(resting.spins(1, 10.0) and hand.rings[1].turned == 0, "what a spinning turntable did doesn't count later")
