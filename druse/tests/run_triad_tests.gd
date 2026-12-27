@@ -16,7 +16,7 @@ func _init() -> void:
 			var single := i >= 3
 			var chart := RingChart.load_level(level.id, pace, single)
 			var title := "%s, %s, %s" % [level.id, DialText.PACES[pace], "one circle" if single else "two circles"]
-			_check(chart.decks == (1 if single else 2) and chart.notes[1].is_empty() == single, "%s: every circle has bars" % title)
+			_check(chart.decks == (1 if single else 2) and chart.notes[1].is_empty() == single and chart.stretches.is_empty() == single, "%s: every circle has bars" % title)
 			var problems := RingRules.problems(chart)
 			_check(problems.is_empty(), "%s follows the rules:\n  %s" % [title, "\n  ".join(problems)])
 			_test_mixture(chart, title)
@@ -27,6 +27,7 @@ func _init() -> void:
 	_test_platter()
 	_test_slider()
 	_test_single()
+	_test_ways()
 	_test_places()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -51,8 +52,8 @@ func _test_mixture(chart: RingChart, title: String) -> void:
 			thirds[note.third] += 1
 			held += int(note.length > 0.0)
 			count += 1
-		_check(slots.min() >= 5 and thirds.min() >= 10, "%s: circle %d goes everywhere: %s %s" % [title, deck, slots, thirds])
-		_check(held >= 8, "%s: circle %d has long bars" % [title, deck])
+		_check(slots.min() >= (5 if chart.decks == 1 else 3) and thirds.min() >= (10 if chart.decks == 1 else 7), "%s: circle %d goes everywhere: %s %s" % [title, deck, slots, thirds])
+		_check(held >= (8 if chart.decks == 1 else 5), "%s: circle %d has long bars" % [title, deck])
 	_check(chart.moves.size() > count * 0.6, "%s: %d moves for %d bars" % [title, chart.moves.size(), count])
 
 
@@ -72,13 +73,16 @@ func _test_scores(chart: RingChart, title: String) -> void:
 	_check(perfect.purity() > 0.999, "%s: playing it as written is perfect, got %.3f" % [title, perfect.purity()])
 	_check(absf(perfect.drift()) < 0.02, "%s: played on the beat" % title)
 	_check(_play(chart, RingAuto.new(chart), 1).purity() < 0.01, "%s: a bar on the wrong third catches nothing" % title)
-	_check(_play(chart, RingControls.new()).purity() < 0.01, "%s: doing nothing scores nothing" % title)
+	# A bar that only has to be met may come to where the circle already is
+	var idle := _play(chart, RingControls.new()).purity()
+	_check(idle < (0.01 if chart.decks == 1 else 0.25), "%s: doing nothing scores next to nothing, got %.3f" % [title, idle])
 
 
 ## One bar at beat 4, at the start's height and third unless said otherwise.
 func _sample(length := 0.0, slot := RingChart.START_SLOT, third := RingChart.START_THIRD) -> RingChart:
 	var chart := RingChart.load_level("cheap_thrills", 0)
 	chart.moves.clear()
+	chart.stretches.clear()
 	var note := RingChart.Note.new()
 	note.beat = 4.0
 	note.slot = slot
@@ -223,3 +227,33 @@ func _test_single() -> void:
 	for reading in range(10, 100):
 		player.read_board(1, Vector2(_axis(reading), -1.0))
 	_check(player.rings[0].third == 1 and player.turning == 1, "either turntable turns it")
+
+
+## Two circles take turns, and when both are played, turning is all that counts.
+func _test_ways() -> void:
+	for level in RingChart.levels(true):
+		var chart := RingChart.load_level(level.id, 1)
+		var names := {}
+		for stretch in chart.stretches:
+			names[stretch.name] = true
+		_check(names.size() == 3, "%s: is played in three ways" % level.id)
+		for drop in chart.song.drops:
+			_check(chart.way(0, drop) == RingChart.Way.SPIN and chart.way(1, drop) == RingChart.Way.SPIN, "%s: both turn at the drop on %d" % [level.id, drop])
+	var chart := _sample(0.0, 1, 1)
+	for row in [[0.0, "both"], [8.0, "right"]]:
+		var stretch := RingChart.Stretch.new()
+		stretch.start = row[0]
+		stretch.name = row[1]
+		chart.stretches.append(stretch)
+	_check(_press(chart, INF, INF, 3.0).purity() == 1.0, "a turn in time catches the bar without a press")
+	_check(_press(chart, INF, INF, 4.1).purity() > 0.5, "one just after it too")
+	_check(_press(chart, INF, INF, 5.0).purity() == 0.0, "a late one doesn't")
+	_check(_press(chart, INF, INF).purity() == 0.0, "nor does waiting")
+	var controls := RingPlayer.new(true)
+	controls.reset(null)
+	controls.read_board(1, Vector2(0.0, 1.0))
+	controls.listen(chart, 1.0, FRAME)
+	_check(controls.rings[1].slot == 1, "a circle that is only turned stays in the middle")
+	controls.listen(chart, 8.0, FRAME)
+	_check(controls.rings[1].slot == 2, "and goes to its slider when that counts again")
+	_check(controls.ways[0] == RingChart.Way.REST, "the other one rests")

@@ -68,6 +68,8 @@ var moves: Array[Move] = []
 var strikes: Array[Strike] = []
 ## Beats on which the full beat comes in.
 var drops: Array[float] = []
+## From and to, in beats, where the worlds show everything they have. Empty: they only know the drops.
+var choruses: Array[Vector2] = []
 ## Measured from the songs by tools/build_level.py, per deck and stem name:
 ## beats on which the stem strikes something (as dictionary keys), and its loudness in
 ## 0..99, `level_rate` samples per beat from the lead-in on.
@@ -102,6 +104,8 @@ static func from_dict(data: Dictionary, pace: int, music := {}) -> Chart:
 		chart.stem_names = Array(data.stem_names, TYPE_STRING, "", null)
 	chart.drops.assign(data.get("drops", []))
 	chart.drops.sort()
+	for part: Array in data.get("choruses", []):
+		chart.choruses.append(Vector2(part[0], part[1]))
 	chart.levels = music.get("levels", [])
 	chart.level_rate = int(music.get("level_rate", 4))
 	for deck in music.get("hits", []).size():

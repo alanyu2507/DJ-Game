@@ -64,6 +64,7 @@ var _pads: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 var _auras: Array[ShaderMaterial] = []
 var _ripples: Array[MeshInstance3D] = []
 var _ruins: Array[RingShatter] = []
+var _handover := RingHandover.new()
 var _random := RandomNumberGenerator.new()
 ## 1 with a single circle, on its way there while the two become one.
 var _joined := 0.0
@@ -79,6 +80,8 @@ var _swirl: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 ## The last hit: its angle, seconds since, force.
 var _ripple: Array[Vector3] = [Vector3(0.0, 9.0, 0.0), Vector3(0.0, 9.0, 0.0)]
 var _shock := Vector2.ZERO
+## 1 in a chorus: everything around the circles gets stronger.
+var _chorus := 0.0
 var _wrong := Vector2.ZERO
 ## Angle, reach, seed and freshness of each crack.
 var _cracks: Array[PackedVector4Array] = [PackedVector4Array(), PackedVector4Array()]
@@ -131,6 +134,7 @@ func _ready() -> void:
 		lamp.spot_angle = 62.0
 		add_child(lamp)
 		_lamps.append(lamp)
+	add_child(_handover)
 	show_game(false)
 
 
@@ -158,6 +162,7 @@ func _part(mesh: Mesh, material: ShaderMaterial) -> MeshInstance3D:
 
 func paint(palette: Palette) -> void:
 	_colors = palette
+	_handover.paint(palette)
 	for deck in 2:
 		for pair in [["tint", palette.glass_tint], ["milk", palette.milk], ["edge_light", palette.edge_light], ["accent", palette.accent],
 				["strike_color", palette.strike], ["block_inner", palette.block_inner], ["block_middle", palette.block_middle],
@@ -178,6 +183,7 @@ func paint(palette: Palette) -> void:
 ## Large and empty for the menu's words, or small and in play.
 func show_game(playing: bool) -> void:
 	_playing = playing
+	_handover.clear()
 	for deck in 2:
 		_breaks[deck].clear()
 		_ruins[deck].clear()
@@ -225,14 +231,14 @@ func strike(note: RingChart.Note, clean: bool) -> void:
 	# Hits that follow each other fast flash less, or the picture would flicker
 	var calm := clampf(_ripple[deck].y / CALM, 0.4, 1.0)
 	_spark[deck] = lerpf(0.6, 1.0, calm)
-	_breaks[deck].burst_at(_middle(deck, note.slot), angle, force, calm, clean)
+	_breaks[deck].burst_at(_middle(deck, note.slot), angle, force, calm, clean, (1.0 + 0.35 * _chorus) * calm)
 	_tip_speed[deck] -= Vector2.from_angle(angle) * (6.0 if clean else 3.0)
 	_ripple[deck] = Vector3(angle, 0.0, force * calm)
 	_ripples[deck].position = Vector3(_x(deck), RingPlace.HEIGHTS[note.slot], _ripples[deck].position.z)
 	if clean:
-		_sparks[deck].throw_all(_middle(deck, note.slot), angle, 26)
+		_sparks[deck].throw_all(_middle(deck, note.slot), angle, int(26 * (1.0 + _chorus) * calm))
 	_streak[deck] += 1
-	if _streak[deck] % BLOOM_EVERY == 0:
+	if _streak[deck] % (BLOOM_EVERY if _chorus < 0.5 else BLOOM_EVERY / 2) == 0:
 		_bloom[deck] = 1.0
 	for i in CRACKS: # catching bars mends the glass
 		_cracks[deck][i].y *= 0.55
@@ -284,13 +290,17 @@ func finish(note: RingChart.Note) -> void:
 func follow(live: Live, session: RingSession, delta: float) -> void:
 	if not live.paused:
 		_fade_marks(delta)
+	_chorus = move_toward(_chorus, live.chorus, delta * 2.0)
 	_joined = move_toward(_joined, 1.0 if single and _playing else 0.0, delta * 1.8)
 	_showing = move_toward(_showing, 1.0 if _playing else 0.0, delta * 1.8)
 	var shown := smoothstep(0.0, 1.0, _showing)
 	var lit := smoothstep(0.55, 1.0, _showing) * (0.15 if live.paused else 1.0)
 	if session:
 		_cloud = lerpf(_cloud, clampf((0.92 - session.purity()) * 1.1, 0.0, 0.5), 1.0 - exp(-1.5 * delta))
+	_handover.follow(session.level if session else null, session.beat if session else 0.0, live.clock, lit, 0.0 if live.paused else delta)
+	var spotlight := lit
 	for deck in 2:
+		lit = spotlight * _handover.awake[deck]
 		if session and deck < session.level.decks:
 			_follow_hand(deck, live, session, delta)
 			_draw_notes(deck, session, delta)
@@ -354,7 +364,7 @@ func _voices(live: Live, deck: int) -> Vector4:
 
 func _draw_aura(deck: int, live: Live, angle: float, lit: float, heard: float, voices: Vector4) -> void:
 	for pair in [["clock", live.clock], ["shown", lit if _playing else 0.0], ["kick", live.kick], ["voices", voices], ["heard", heard],
-			["heat", _heat[deck]], ["bar_angle", angle], ["half_angle", RingPlace.HALF_ANGLE], ["tail", _tail[deck]], ["echoes", _echoes[deck]], ["bloom", _bloom[deck]]]:
+			["heat", _heat[deck]], ["bar_angle", angle], ["half_angle", RingPlace.HALF_ANGLE], ["tail", _tail[deck]], ["echoes", _echoes[deck]], ["bloom", _bloom[deck]], ["boost", 1.0 + 1.4 * _chorus]]:
 		_auras[deck].set_shader_parameter(pair[0], pair[1])
 
 
@@ -405,6 +415,7 @@ func _place_disc(deck: int, live: Live, shown: float, delta: float) -> void:
 	var large := lerpf(MENU_SCALE, 1.0, shown)
 	if deck == 1: # two become one, and the other way around in the menu
 		large *= 1.0 - smoothstep(0.35, 0.95, _joined)
+	large *= lerpf(0.66, 1.0, _handover.awake[deck]) # small while it rests
 	_discs[deck].visible = large > 0.01
 	_discs[deck].transform = Transform3D(turned.scaled(Vector3.ONE * maxf(large, 0.01)), Vector3(here.x, here.y, -0.02 * deck * _joined))
 
@@ -445,6 +456,9 @@ func _draw_notes(deck: int, session: RingSession, delta: float) -> void:
 				next = [1.0, 0.55, 0.3][mini(waiting, 2)]
 				waiting += 1
 		places.append(Vector4(RingPlace.HEIGHTS[note.slot], RingPlace.angle(deck, note.third), front, maxf(back, front) if note.length > 0.0 else front))
+		# The bars of a stretch that is only turned have another color
+		if session.level.way(deck, note.beat) == RingChart.Way.SPIN:
+			held += 2.0
 		looks.append(Vector4(seen, alive, held, next))
 	var field := _fields[deck]
 	field.set_shader_parameter("count", places.size())
@@ -454,7 +468,7 @@ func _draw_notes(deck: int, session: RingSession, delta: float) -> void:
 	field.set_shader_parameter("looks", looks)
 	_draw_pad(deck, session, delta)
 	for slot in RingChart.SLOTS:
-		_empty[deck][slot] = move_toward(_empty[deck][slot], 0.0 if session.ring(deck).slot == slot else 1.0, delta * 6.0)
+		_empty[deck][slot] = move_toward(_empty[deck][slot], 0.0 if session.ring(deck).slot == slot or session.level.listens(deck, session.beat) != RingChart.Way.WHOLE else 1.0, delta * 6.0)
 	field.set_shader_parameter("empty", _empty[deck])
 	field.set_shader_parameter("struck", pow(_spark[deck], 4.0))
 

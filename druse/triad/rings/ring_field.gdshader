@@ -16,7 +16,8 @@ uniform float clock = 0.0;
 uniform float kick = 0.0;
 // height, middle angle, front radius, back radius (the same for a tap)
 uniform vec4 notes[MAX_NOTES];
-// opacity, 0 wasted to 1 alive, 1 while held, 1 for the next bar of this circle falling to 0
+// opacity, 0 wasted to 1 alive, 1 while held (plus 2 if it is caught by turning alone),
+// 1 for the next bar of this circle falling to 0
 uniform vec4 looks[MAX_NOTES];
 uniform int count = 0;
 // Where the next bar lands: height, angle, brightness, how near it is
@@ -112,7 +113,9 @@ void fragment() {
 		float close = smoothstep(far, land, note.z);
 		float seen = look.x;
 		float alive = look.y;
-		float held = look.z;
+		float free = step(1.5, look.z);
+		float held = look.z - 2.0 * free;
+		vec3 catch_color = mix(strike_color, laser, free);
 		float hold = step(0.001, note.w - note.z);
 
 		// A long bar: colored light between its front and its back
@@ -150,7 +153,7 @@ void fragment() {
 		float luck = fract(sin(block * 91.7 + note.y * 13.0) * 4375.5);
 		float gone = (1.0 - alive) * (1.0 - clamp(seen / 0.8, 0.0, 1.0));
 		float d = max(side, abs(r - note.z + (luck - 0.3) * gone * 0.16) - 0.0155 * (1.0 - 0.4 * gone));
-		vec3 c = mix(mix(vec3(0.20), wound * 0.7, luck), strike_color, alive);
+		vec3 c = mix(mix(vec3(0.20), wound * 0.7, luck), catch_color, alive);
 		float bar = fill(d, pixel) * mix(step(gone, luck * 0.8 + 0.25) * min(seen * 1.6, 1.0), seen, alive);
 		veil *= 1.0 - bar;
 		glow = mix(glow, (c * 1.7 + 0.25 * alive) * (0.55 + 0.45 * max(close, held)), bar);

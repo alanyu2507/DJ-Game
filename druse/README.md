@@ -237,6 +237,16 @@ Each circle is cut into thirds, and the player's bar covers one of them. The cir
 the bottom. Bars come in from outside, from the side of one third and towards one of the heights. Be there with
 the circle and with the bar, and press as it lands. A long bar has to be held until its end.
 
+A level for two circles is made of stretches, each played in one of three ways, and never in any other:
+
+- **Left**: only the left circle, with its turntable, slider and button.
+- **Right**: only the right circle, the same.
+- **Both, only turn**: both turntables and nothing else. The circles stay in the middle, and a bar is caught when it
+  lands on the player's bar. These bars have the color of the lasers. Every drop is played like this.
+
+Before a change four arcs count down around the circle that comes next, its name and what to do with it stand in the
+middle, and the side that rests goes dark.
+
 | Control | What it does | Left circle | Right circle | Keys left | Keys right |
 | --- | --- | --- | --- | --- | --- |
 | Turntable | Turns the bar by a third, right is clockwise | Left stick left / right | Right stick left / right | A D | J L |
@@ -255,6 +265,8 @@ turntable moves the bar one third, counted from where the hand took hold, and th
 
 - `triad/chart/`: levels and their rules. `ring_rules.gd` makes sure that crossed hands can play a level on the
   board: the hand that turns one circle works the slider and the button of the other, so nobody turns one while holding the other.
+- The ways of playing are `stretches` in a level. `RingChart.way()` says what a circle does at a beat, `plan()` in
+  `build_triad.py` lays them out, and `triad/rings/ring_handover.gd` shows the changes.
 - `triad/controls/`, `triad/ring_session.gd`: input and scoring. `triad/rings/`: how it looks.
 - `triad/levels/`: written by `python tools/build_triad.py tools/songs/NAME.json STEMS`, after `build_song.py`.
 - Worlds see the circle's height as the turntable and its third as the knob. `World.sides_taken` keeps their

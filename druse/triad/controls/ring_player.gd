@@ -81,6 +81,12 @@ func reset(chart: Chart) -> void:
 	let_go()
 
 
+## The board's slider was not listened to, so the circle goes to where it stands now.
+func wake(deck: int) -> void:
+	if board:
+		rings[deck].slot = _slots[deck]
+
+
 ## The turntables may turn unseen now, as in the pause.
 func let_go() -> void:
 	for platter in _platters:

@@ -21,6 +21,8 @@ const RING_SINGLE_HELP := [
 	["Either turntable", "a third of a turn moves the bar by a third", "Either slider", "move the circle up or down", "Either button", "catch a bar, hold for a long one"],
 	["A  D  or  J  L", "turn the bar by a third", "S  W  or  K  I", "move the circle up or down", "F  or  H", "catch a bar, hold for a long one"],
 ]
+## Per stretch: its name, and what it is played with.
+const WAYS := {left = ["Left", "turn, slide and press"], right = ["Right", "turn, slide and press"], both = ["Both", "only turn"]}
 const CIRCLES: Array[String] = ["One", "Two"]
 const LEFT := -Rings.MENU_AT.x
 const RIGHT := Rings.MENU_AT.x
@@ -33,6 +35,8 @@ func _draw_stems() -> void:
 
 ## How to play, in one line at the start.
 func _draw_cue() -> void:
+	if not paused:
+		_draw_change()
 	var words := ""
 	var shown := 1.0
 	if session.beat > chart.length - 2.0:
@@ -44,6 +48,31 @@ func _draw_cue() -> void:
 		return
 	_cushion(_at(0, -1.085), SERIF.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(0.062 * _unit)).x, shown)
 	_label(SERIF, words, _at(0, -1.105), 0.062, shown)
+
+
+## Says who is next, with a countdown, and says it again as it starts.
+func _draw_change() -> void:
+	const STAYS := 2.5
+	var level_ := (session as RingSession).level
+	if level_.stretches.is_empty():
+		return
+	var beat := session.beat
+	var next := RingHandover.next_of(level_, beat)
+	var shown := 1.0
+	var ahead := next >= 0
+	if ahead:
+		shown = smoothstep(RingHandover.NOTICE, RingHandover.NOTICE - 0.4, level_.stretches[next].start - beat)
+	else:
+		next = level_.stretch_at(beat)
+		shown = 1.0 - smoothstep(STAYS - 1.0, STAYS, beat - level_.stretches[next].start)
+	if shown <= 0.0 or beat < -RingHandover.NOTICE:
+		return
+	var words: Array = WAYS[level_.stretches[next].name]
+	var name_ := words[0] as String
+	if ahead:
+		name_ += "  %d" % ceili(level_.stretches[next].start - beat)
+	_label(SERIF, name_, _at(0, 0.03), 0.23, shown)
+	_label(SANS, words[1], _at(0, -0.09), 0.062, shown)
 
 
 func _draw_menu() -> void:

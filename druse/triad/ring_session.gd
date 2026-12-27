@@ -2,7 +2,8 @@ class_name RingSession
 extends Session
 ## Rules and scoring of the circles. A bar counts if the button goes down on its beat while
 ## the circle is at its height and the player's bar is on its side; a long one has to be held
-## there until its end. The signal `struck` tells of every press.
+## there until its end. In stretches that are played by turning alone nothing is pressed: a bar
+## counts if the player's bar is there as it lands. The signal `struck` tells of every press.
 
 ## A bar went by.
 signal missed(note: RingChart.Note)
@@ -14,6 +15,8 @@ signal in_place(deck: int)
 
 ## Seconds after a press in which the circle may still get into place.
 const LATE_MOVE := 0.08
+## The same after a bar landed, when turning is all there is.
+const LATE_TURN := 0.14
 ## Seconds a hold may be interrupted, and how early it may end.
 const GRACE := 0.16
 const EARLY_END := 0.2
@@ -72,10 +75,11 @@ func skip_to(new_beat: float) -> void:
 
 func update(new_beat: float, delta: float) -> void:
 	beat = maxf(new_beat, beat)
-	controls.poll(beat, delta)
+	(controls as RingControls).listen(level, beat, delta)
 	for deck in level.decks:
 		_judge_hold(deck, delta)
 		_judge_press(deck, delta)
+		_judge_turn(deck)
 		_judge_missed(deck)
 		_notice_place(deck)
 
@@ -101,11 +105,21 @@ func _judge_press(deck: int, delta: float) -> void:
 		struck.emit(deck, false)
 
 
+func _judge_turn(deck: int) -> void:
+	var note := next_note(deck)
+	if note == null or note.beat > beat or level.way(deck, note.beat) != RingChart.Way.SPIN:
+		return
+	var late := chart.seconds(beat - note.beat)
+	if fits(note) and late < LATE_TURN:
+		_hit(note, late)
+
+
 func _hit(note: RingChart.Note, off: float) -> void:
 	_next[note.deck] += 1
 	last_hit[note.deck] = note
 	clean = absf(off) < STRIKE_CLEAN
-	offsets.append(off)
+	if level.way(note.deck, note.beat) == RingChart.Way.WHOLE:
+		offsets.append(off) # turning says little about a delay
 	_mark(1.0 if clean else 0.6, TAP_WEIGHT)
 	states[note] = State.DONE
 	if note.length > 0.0:
@@ -121,7 +135,7 @@ func _judge_hold(deck: int, delta: float) -> void:
 	if note == null:
 		return
 	var left := chart.seconds(note.end() - beat)
-	var good := ring(deck).held and fits(note)
+	var good := fits(note) and (ring(deck).held or level.way(deck, note.beat) == RingChart.Way.SPIN)
 	_loose[deck] = 0.0 if good else _loose[deck] + delta
 	if left <= 0.0 or (left < EARLY_END and not good):
 		holding[deck] = null

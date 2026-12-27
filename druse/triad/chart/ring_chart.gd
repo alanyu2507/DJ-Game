@@ -12,6 +12,12 @@ const THIRDS := 3
 ## Where each circle starts.
 const START_SLOT := 1
 const START_THIRD := 0
+## How a circle is played: not now, by turning alone, or with turntable, slider and button.
+enum Way { REST, SPIN, WHOLE }
+## Beats before a stretch in which its circles can already be moved.
+const HANDOVER := 4.0
+## The same for the slider and the button of a circle that was only turned before. Its bars are over by then.
+const HANDOVER_WHOLE := 2.0
 
 class Note:
 	var beat: float
@@ -23,6 +29,16 @@ class Note:
 
 	func end() -> float:
 		return beat + length
+
+## Part of a level with two circles: only the left one, only the right one, or both by turning alone.
+class Stretch:
+	var start: float
+	var name: String
+
+	func way(deck: int) -> Way:
+		if name == "both":
+			return Way.SPIN
+		return Way.WHOLE if name == ["left", "right"][deck] else Way.REST
 
 class Move:
 	var deck: int
@@ -38,6 +54,8 @@ var decks := 2
 ## Per deck, in order.
 var notes: Array = [[], []]
 var moves: Array[Move] = []
+## In order, from the first beat on. Empty with a single circle.
+var stretches: Array[Stretch] = []
 
 
 static func load_level(id: String, pace: int, single := false) -> RingChart:
@@ -50,6 +68,11 @@ static func load_level(id: String, pace: int, single := false) -> RingChart:
 	chart.decks = 1 if single else 2
 	chart.song = Chart.from_dict(data, pace, music if music is Dictionary else {})
 	var rows: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + id + ".json"))["single" if single else "paces"][pace]
+	for row: Array in rows.get("stretches", []):
+		var stretch := Stretch.new()
+		stretch.start = row[0]
+		stretch.name = row[1]
+		chart.stretches.append(stretch)
 	for row: Array in rows.notes:
 		var note := Note.new()
 		note.beat = row[0]
@@ -67,6 +90,27 @@ static func load_level(id: String, pace: int, single := false) -> RingChart:
 		move.to = int(row[4])
 		chart.moves.append(move)
 	return chart
+
+
+## The number of the stretch a beat is in; the first one also covers the lead-in. -1 without any.
+func stretch_at(beat: float) -> int:
+	var found := mini(stretches.size() - 1, 0)
+	while found + 1 < stretches.size() and stretches[found + 1].start <= beat:
+		found += 1
+	return found
+
+
+## How a circle is played on a beat.
+func way(deck: int, beat: float) -> Way:
+	return Way.WHOLE if stretches.is_empty() else stretches[stretch_at(beat)].way(deck)
+
+
+## How a circle listens to the hands. Shortly before a stretch its circles wake up.
+func listens(deck: int, beat: float) -> Way:
+	var now := way(deck, beat)
+	if now == Way.REST:
+		return way(deck, beat + HANDOVER)
+	return Way.WHOLE if way(deck, beat + HANDOVER_WHOLE) == Way.WHOLE else now
 
 
 ## The levels whose song is there, in the order of the menu. See LevelList for why one can be missing.

@@ -27,9 +27,43 @@ var rings: Array[Ring] = [Ring.new(), Ring.new()]
 var single := false
 
 
+## Per circle, how it is played now, see RingChart.Way.
+var ways: Array[RingChart.Way] = [RingChart.Way.WHOLE, RingChart.Way.WHOLE]
+
+
+## Reads the hands, and leaves out what does not count now: a circle that rests stays as it is, and
+## one that is only turned stays in the middle and has no button.
+func listen(level: RingChart, beat: float, delta: float) -> void:
+	var before: Array[Vector2i] = []
+	for deck in level.decks:
+		var way := level.listens(deck, beat)
+		if way == RingChart.Way.WHOLE and ways[deck] != way:
+			wake(deck)
+		ways[deck] = way
+		before.append(Vector2i(rings[deck].turned, rings[deck].third))
+	poll(beat, delta)
+	for deck in level.decks:
+		var ring := rings[deck]
+		if ways[deck] == RingChart.Way.WHOLE:
+			continue
+		ring.slot = RingChart.START_SLOT
+		ring.struck = false
+		ring.held = false
+		if ways[deck] == RingChart.Way.REST:
+			ring.turned = before[deck].x
+			ring.third = before[deck].y
+	follow()
+
+
+## A circle gets its slider and button back.
+func wake(_deck: int) -> void:
+	pass
+
+
 func reset(_chart: Chart) -> void:
 	var first := Ring.new()
 	rings = [first, first if single else Ring.new()]
+	ways = [RingChart.Way.WHOLE, RingChart.Way.WHOLE]
 	follow()
 
 

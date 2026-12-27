@@ -14,6 +14,7 @@ uniform float bar_angle = 0.0;
 uniform float half_angle = 0.99;
 uniform float tail = 0.0; // how far the light lags behind the bar, in radians
 uniform vec2 echoes = vec2(0.0); // how far below or above the disc its echoes still are
+uniform float boost = 1.0; // more in a chorus
 uniform float bloom = 0.0; // 1 when a rosette opens, falling to 0
 uniform vec3 hue : source_color = vec3(1.0);
 uniform vec3 laser : source_color = vec3(1.0);
@@ -109,5 +110,9 @@ void fragment() {
 		}
 		glow += mix(strike_color, laser, 0.5 + 0.5 * sin(angle * 3.0 + clock)) * leaf * bloom * 0.60;
 	}
+	// In a chorus a wide, soft glow on top: thin lights that got this strong would flicker
+	float more = boost - 1.0;
+	glow *= 1.0 + 0.15 * more;
+	glow += mix(hue, laser, clamp(out_ * 3.0, 0.0, 1.0)) * exp(-max(out_, 0.0) * 5.5) * smoothstep(-0.02, 0.01, out_) * more * (0.10 + 0.10 * heard);
 	ALBEDO = glow * shown;
 }
