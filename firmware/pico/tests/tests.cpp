@@ -269,30 +269,54 @@ void testClicks() {
     }
 }
 
-// A platter in play is never let go of, so its clicks have to be where the game expects them.
+// A platter worked by hand shows where it really stands, whatever happened before.
 void testByHand() {
     Platter p;
     p.state.flags = STATE_COMMANDS_ARRIVING | STATE_DETECTS_HOLDS;
-    p.run(100);
-    p.speed = 0.25f;                            // the motors are off, as in the menu
-    CHECK(near(p.run(440), 128 + 28, 1));
+    const auto isTrue = [&p](int ms) {          // the angle after that time against the real one
+        const uint8_t shown = p.run(ms);
+        return near(shown, static_cast<int>(lroundf(p.state.platter[0].positionTurns * 256.0f)) & 0xFF, 1);
+    };
+    const auto work = [&p](bool byHand) {       // what the game asks for, and the STM32 does
+        p.controls.setByHand(0, byHand);
+        p.controls.setClicks(0, byHand ? 3 : 0);
+        p.held = byHand;
+        p.target = byHand ? 0.0f : SPIN;
+        p.speed = byHand ? 0.0f : SPIN;
+    };
+    p.state.platter[0].positionTurns = 0.5f;
+    p.controls.setByHand(0, true);
+    p.controls.setClicks(0, 3);
+    CHECK(near(p.run(4), 128, 0));              // right from the start, before the STM32 is ready
+    for (int i = 1; i <= 20; ++i) {
+        work(false);
+        const uint8_t resting = p.run(2);
+        CHECK(p.run(730 * i) == resting);       // the motor's turning doesn't count
+        work(true);
+        CHECK(isTrue(4));
+        p.speed = i % 2 ? 0.3f : -0.3f;
+        for (int k = 0; k < 40; ++k) CHECK(isTrue(50));
+    }
     p.speed = 0.0f;
-    p.controls.setClicks(0, 3);                 // a level starts
-    CHECK(p.run(2) == 128);
-    p.speed = 0.25f;
-    CHECK(near(p.run(200), 128 + 13, 1));       // still turning before the STM32 is ready
-    p.speed = 0.0f;
-    p.held = true;
-    CHECK(p.run(2) == 128);
-    p.speed = 0.25f;
-    CHECK(near(p.run(4000), 128, 1));           // once around
-    CHECK(near(p.run(2000), 0, 1));             // half a turn
-    p.speed = 0.0f;
+    p.controls.setByHand(0, false);             // the game went away; it is turned meanwhile
     p.controls.setClicks(0, 0);
-    CHECK(near(p.run(100), 0, 1));
-    p.controls.setClicks(0, 3);                 // the nearest click is 128 - 85 or 128 + 85
-    const uint8_t click = p.run(2);
-    CHECK(near(click, 43, 1) || near(click, 213, 1));
+    p.speed = 0.4f;
+    p.run(900);
+    p.speed = 0.0f;
+    p.controls.setByHand(0, true);
+    p.controls.setClicks(0, 3);
+    CHECK(isTrue(4));
+
+    p.state.platter[0].positionTurns = 3000.5f;   // after hours of spinning, or an encoder that jumped
+    CHECK(near(p.run(4), 128, 0));
+    p.state.platter[0].positionTurns = -7.25f;
+    CHECK(near(p.run(4), 192, 0));
+
+    p.state.platter[0].positionTurns = 2.5f;
+    p.run(4);
+    p.controls.setByHand(0, false);             // on to a game that counts from click to click
+    p.controls.setClicks(0, 8);
+    CHECK(p.run(4) == 128);
 }
 
 // With older STM32 firmware, the Pico has to notice the hand by itself.
@@ -410,7 +434,7 @@ void testCommanderSafety() {
     CommandPayload clicking = spinning();
     clicking.platter[1].flags = 0x3D;           // three clicks, and bits that mean nothing yet
     commander.onGameCommand(clicking, 1000);
-    CHECK(commander.build(1005).platter[1].flags == (PLATTER_SPIN | 0x30) && commander.clicksPerTurn(1) == 3);
+    CHECK(commander.build(1005).platter[1].flags == (PLATTER_SPIN | 0x30) && commander.clicksPerTurn(1) == 3 && !commander.isByHand(1));
     commander.onGameCommand(spinning(), 1000);
     CHECK(commander.clicksPerTurn(1) == 0);
     clicking.platter[1].flags = PLATTER_BY_HAND | 0x30;

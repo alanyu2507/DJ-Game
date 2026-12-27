@@ -59,6 +59,7 @@ const BRAKE_MS := 600
 ## Off keeps the motors still, for playing with free platters.
 var motors := true
 ## How many times the hand feels a click in a full turn, up to 15: once per step of the game.
+## BY_HAND, they have fixed places: at 128 and whole parts of 256 in the stick's left/right angle.
 var clicks := 0
 var click_strength := 1.0
 ## Per platter, and it may change while they run.

@@ -34,6 +34,9 @@ public:
     // Clicks per turn that the hand feels in a held platter, as the game asked for.
     void setClicks(int side, uint8_t perTurn) { hand_[side].setClicks(perTurn); }
 
+    // Whether the game asked for a platter that is worked by hand, with clicks at fixed places.
+    void setByHand(int side, bool byHand) { hand_[side].setByHand(byHand); }
+
     GamepadState map(const dj::StatePayload &state);
 
     // Without an STM32: everything let go. The platters' angles stay, or the game would see a jump.
