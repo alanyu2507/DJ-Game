@@ -416,11 +416,11 @@ func _follow_trial(delta: float) -> void:
 	if _trial <= 0.0:
 		_turn_platters()
 	elif not _turntables.is_linked():
-		_text.click_note = "The board is not connected"
+		_text.click_note = "board not connected"
 	elif not _turntables.motors:
-		_text.click_note = "The motors are off, M starts them"
+		_text.click_note = "motors are off, M starts them"
 	else:
-		_text.click_note = "Turn a platter to feel it"
+		_text.click_note = "turn a platter to feel it"
 
 
 func _save_settings() -> void:

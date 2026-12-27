@@ -128,11 +128,11 @@ func _draw_pause() -> void:
 ## The strength of the clicks, with a minus and a plus to click on.
 func _draw_clicks(x: float, y: float, keys: String) -> void:
 	var color := colors.glass_text if in_menu else _outside
-	_write(SANS, click_note if click_note else "Click strength   " + keys, _at(x, y), 0.040, Color(color, 1.0 if click_note else 0.7))
+	_write(SANS, "Click strength   " + (click_note if click_note else keys), _at(x, y), 0.040, Color(color, 1.0 if click_note else 0.7))
 	_write(SERIF, "%d%%" % roundi(click_strength * 100.0), _at(x, y - 0.095), 0.075, color)
 	for way in [-1, 1]:
 		var spot := _at(x + 0.20 * way, y - 0.095)
-		_write(SERIF, "−" if way < 0 else "+", spot, 0.085, color)
+		_write(SANS, "−" if way < 0 else "+", spot, 0.085, color)
 		buttons["clicks %d" % way] = Rect2(spot - Vector2(0.07, 0.085) * _unit, Vector2(0.14, 0.12) * _unit)
 
 
