@@ -44,7 +44,7 @@ Arrays are [0] = left, [1] = right. Positive position, speed and torque all mean
 typedef struct {              // 22 bytes
     float    positionTurns;
     float    velocity;        // turns per second
-    float    targetVelocity;  // after ramping; 0 when not spinning or held
+    float    targetVelocity;  // after ramping; 0 when not spinning, by hand or held
     float    torqueNm;        // commanded
     uint32_t errors;          // ODrive active errors, 0 = none
     uint8_t  axisState;       // 1 = idle, 8 = motor on
@@ -56,7 +56,7 @@ typedef struct {              // type 1, 59 bytes
     uint16_t knob[2];         // 0-4095, filtered
     uint16_t slider[2];       // 0-4095, filtered
     uint8_t  button[2];       // 1 = pressed, debounced
-    uint8_t  flags;           // bit 0: the STM32 is receiving COMMANDs, 1: it detects holds (always set)
+    uint8_t  flags;           // bit 0: the STM32 is receiving COMMANDs, 1: it detects holds
     PlatterState platter[2];
 } StatePayload;
 
@@ -86,7 +86,7 @@ typedef struct {              // 20 bytes
 } PlatterCommand;
 
 typedef struct {              // type 3, 41 bytes
-    uint8_t flags;            // bit 0: PC alive, bit 1: enable motors
+    uint8_t flags;            // bit 0: PC alive, 1: enable motors, bits 2-7: click strength
     PlatterCommand platter[2];
 } CommandPayload;
 
@@ -123,22 +123,24 @@ Bit 1 of a platter's command flags, "by hand", is for a platter that the player 
 
 ## A spinning platter
 
-- **Without clicks** (bits 4 to 7 are 0), it just spins, and no hold is detected. The motor pushes only gently, so a hand can hold or turn it, and it catches up again by itself. "held" stays off.
-- **With clicks,** a hand can take it over at any time, also while it is still speeding up:
+**Without clicks** (bits 4 to 7 are 0), it just spins, and no hold is detected. The motor pushes only gently, so a hand can hold or turn it, and it catches up again by itself. "held" stays off.
 
-  - **Held:** as soon as a hand holds, slows or pushes the platter, the motor stops driving it and sets "held". The platter then turns freely with a small constant drag, the same in both directions and at every angle, without any pull towards a position. `resistance` adds to that drag. Vibrations keep working.
-  - **Let go:** the platter speeds up again by itself and "held" clears. This is not a restart after a fault, so it needs nothing from the Pico.
-  - `positionTurns` and `velocity` stay true and continuous through all of this. `targetVelocity` is 0 while held and then ramps up from the platter's real speed.
-  - Clearing the spin bit or "enable motors", a lost link and a fault all end "held" and do what they always do.
-  - STATE flag bit 1 tells the Pico that this firmware detects holds. Without it, the Pico guesses from the speed.
+**With clicks**, a hand can take it over at any time, also while it is still speeding up:
+
+- **Held:** as soon as a hand holds, slows or pushes the platter, the motor stops driving it and sets "held". The platter then turns freely with a small constant drag, the same in both directions and at every angle, without any pull towards a position. `resistance` adds to that drag. Vibrations keep working.
+- **Let go:** the platter speeds up again by itself and "held" clears. This is not a restart after a fault, so it needs nothing from the Pico.
+- `positionTurns` and `velocity` stay true and continuous through all of this. `targetVelocity` is 0 while held and then ramps up from the platter's real speed.
+- Clearing the spin bit or "enable motors", a lost link and a fault all end "held" and do what they always do.
+- STATE flag bit 1 tells the Pico that this firmware detects holds. Without it, the Pico guesses from the speed.
 
 ## Clicks
 
 While a platter is by hand or held, the player feels a click after each part of a turn, which shows that the bar has moved. Bits 4 to 7 of the platter's command flags say how many clicks a full turn has: 3 for every third of a turn, 8 for every eighth, 0 for none.
 
 - The first click comes one part after the place where the platter came to rest or the hand took hold, in either direction. Going back needs a full part from the last click. Every new hold starts over.
-- **By hand,** a click works like a ratchet: over the last 0.03 turns before that place, the platter resists more and more, and once past it, it is pushed on over the next 0.03 turns. Everywhere else there is only the drag.
-- **In a spinning platter that is held,** a click is only extra resistance over the last bit before that place, so that it can't disturb the detection.
+- **By hand**, a click works like a ratchet: over the last 0.03 turns before that place, the platter resists more and more, and once past it, it is pushed on over the next 0.03 turns. Everywhere else there is only the drag.
+- **In a spinning platter that is held**, a click is a short tick of about 20 ms, right when that place is reached. It never pulls towards a position, so that it can't disturb the detection.
+- **Strength:** bits 2 to 7 of the COMMAND's own flags scale all clicks of both platters, in steps of 5% of the tuned strength: 20 = 100%, 36 = 180%, the most the Pico sends. 0 also means 100%. It can change at any time, and never lifts the torque limit.
 - The number can change at any time. The parts then count from where the platter is.
 - In stick X, the clicks are always at 128 and whole parts of 256 from there. The Pico turns it back to the last click when "held" is set and when it clears.
 
@@ -148,7 +150,7 @@ While a platter is by hand or held, the player feels a click after each part of 
 - **It needs the motor on**, but works whether the platter is spinning or stopped. IDs sent while the motor is off are skipped, not played later.
 - **Continuous vibration**, such as standard controller rumble: send a new ID with 500 ms every 250 ms. It carries on without a gap.
 - **Change or stop it early:** strength and frequency can change while it plays. Strength 0 fades it out within about 10 ms.
-- Vibration shakes the measured speed too, most of all at low frequencies. It must not count as a hand.
+- Vibration shakes the measured position and speed slightly, most of all at low frequencies.
 
 ## Stick X
 

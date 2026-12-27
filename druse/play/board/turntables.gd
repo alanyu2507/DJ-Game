@@ -13,6 +13,10 @@ const MAX_SPEED := 1.0
 ## Added to the feel that is tuned into the STM32, 0 to 1. At 0 the platters feel as tuned.
 const RESISTANCE := 0.0
 const RESISTANCE_STEP := 0.05
+## How strong the clicks are, 1 is as tuned into the STM32. It limits them as well.
+const MIN_CLICK := 0.1
+const MAX_CLICK := 1.8
+const CLICK_STEP := 0.1
 
 ## [strength 0 to 1, hertz from 10 to 200, milliseconds]. 1 is all that the STM32 allows.
 const STRIKE := [1.0, 60.0, 130]
@@ -56,6 +60,7 @@ const BRAKE_MS := 600
 var motors := true
 ## How many times the hand feels a click in a full turn, up to 15: once per step of the game.
 var clicks := 0
+var click_strength := 1.0
 ## Per platter, and it may change while they run.
 var feel: Array[Feel] = [Feel.SPIN_UNTIL_HELD, Feel.SPIN_UNTIL_HELD]
 var speed := SPEED
@@ -179,7 +184,7 @@ func update() -> void:
 		_platters[deck].resistance = resistance
 		if _state == State.RUNNING:
 			_keep_humming(deck, now)
-	_line.send(BoardMessage.pack(_state == State.RUNNING, _platters))
+	_line.send(BoardMessage.pack(_state == State.RUNNING, _platters, click_strength))
 
 
 func change_speed(steps: int) -> void:
@@ -190,22 +195,28 @@ func change_resistance(steps: int) -> void:
 	resistance = clampf(resistance + steps * RESISTANCE_STEP, 0.0, 1.0)
 
 
+func change_click_strength(steps: int) -> void:
+	click_strength = clampf(snappedf(click_strength + steps * CLICK_STEP, CLICK_STEP), MIN_CLICK, MAX_CLICK)
+
+
 func use_settings(settings: ConfigFile) -> void:
 	motors = settings.get_value(SECTION, "motors", true)
 	speed = clampf(settings.get_value(SECTION, "speed", SPEED), MIN_SPEED, MAX_SPEED)
 	resistance = clampf(settings.get_value(SECTION, "extra_resistance", RESISTANCE), 0.0, 1.0)
+	click_strength = clampf(settings.get_value(SECTION, "click_strength", 1.0), MIN_CLICK, MAX_CLICK)
 
 
 func write_settings(settings: ConfigFile) -> void:
 	settings.set_value(SECTION, "motors", motors)
 	settings.set_value(SECTION, "speed", speed)
 	settings.set_value(SECTION, "extra_resistance", resistance)
+	settings.set_value(SECTION, "click_strength", click_strength)
 
 
 func describe() -> String:
-	var words := "board %s   turntables %s   %.1f rpm   resistance %s" % [
+	var words := "board %s   turntables %s   %.1f rpm   resistance %s   clicks %d%%" % [
 		"connected" if is_linked() else "not found", "on" if motors else "off", speed * 60.0,
-		"as tuned" if is_zero_approx(resistance) else "tuned + %d%%" % roundi(resistance * 100.0)]
+		"as tuned" if is_zero_approx(resistance) else "tuned + %d%%" % roundi(resistance * 100.0), roundi(click_strength * 100.0)]
 	if _state == State.RUNNING and is_linked():
 		words += "\n%s   %s" % [_status().describe(), describe_speeds()]
 	return words

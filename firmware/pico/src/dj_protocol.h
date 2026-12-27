@@ -45,13 +45,13 @@ enum PlatterFlag : uint8_t {
     PLATTER_ENCODER_OK = 1 << 1,
     PLATTER_MOTOR_ON = 1 << 2,
     PLATTER_NEEDS_RESTART = 1 << 3,     // stays off until the Pico sends "off", then "on"
-    PLATTER_HELD = 1 << 4,              // only a hand turns it: by command, or because a hold was noticed
+    PLATTER_HELD = 1 << 4,              // the player has it, so the motor lets it turn freely
 };
 
 struct PlatterState {
     float positionTurns;
     float velocity;         // turns per second
-    float targetVelocity;   // after ramping; 0 when not spinning or held
+    float targetVelocity;   // after ramping; 0 when not spinning, by hand or held
     float torqueNm;         // commanded
     uint32_t errors;        // ODrive active errors
     uint8_t axisState;      // ODrive axis state: 1 = idle, 8 = motor on
@@ -91,12 +91,18 @@ struct TelemetryPayload {
 enum CommandFlag : uint8_t {
     COMMAND_PC_ALIVE = 1 << 0,
     COMMAND_ENABLE_MOTORS = 1 << 1,
+    COMMAND_CLICK_STRENGTH = 0xFC,  // the upper six bits, in 5% of the tuned strength; 0 = as tuned
 };
+
+// How strong the clicks of both platters should be, 1 = as tuned.
+constexpr float clickStrength(uint8_t commandFlags) {
+    return commandFlags >> 2 ? (commandFlags >> 2) * 0.05f : 1.0f;
+}
 
 enum PlatterCommandFlag : uint8_t {
     PLATTER_SPIN = 1 << 0,
     PLATTER_BY_HAND = 1 << 1,     // no motor, only drag and clicks; wins over PLATTER_SPIN
-    PLATTER_CLICKS = 0xF0,        // the upper four bits: clicks per turn while held, 0 for none
+    PLATTER_CLICKS = 0xF0,        // the upper four bits: clicks per turn, 0 for none
 };
 
 constexpr uint8_t clicksPerTurn(uint8_t platterCommandFlags) { return platterCommandFlags >> 4; }

@@ -418,6 +418,16 @@ void testCommanderSafety() {
     CHECK(commander.build(1006).platter[1].flags == (PLATTER_BY_HAND | 0x30));
     commander.onGameCommand(spinning(), 1000);
 
+    CommandPayload strong = spinning();
+    CHECK(clickStrength(strong.flags) == 1.0f);
+    strong.flags |= 30 << 2;
+    commander.onGameCommand(strong, 1000);
+    CHECK(fabsf(clickStrength(commander.build(1007).flags) - 1.5f) < 0.001f);
+    strong.flags |= COMMAND_CLICK_STRENGTH;     // far too much
+    commander.onGameCommand(strong, 1000);
+    CHECK(commander.build(1008).flags == (COMMAND_PC_ALIVE | COMMAND_ENABLE_MOTORS | 36 << 2));
+    commander.onGameCommand(spinning(), 1000);
+
     // The game hangs: idle within 100 ms, counting the wait for the next COMMAND.
     CHECK(!isIdle(commander.build(1079)));
     CHECK(isIdle(commander.build(1090)));
@@ -437,7 +447,7 @@ void testCommanderSafety() {
     wild.platter[1].resistance = 7.0f;
     commander.onGameCommand(wild, 3000);
     command = commander.build(3001);
-    CHECK(command.flags == (COMMAND_PC_ALIVE | COMMAND_ENABLE_MOTORS));
+    CHECK(command.flags == (COMMAND_PC_ALIVE | COMMAND_ENABLE_MOTORS | config::MAX_CLICK_STRENGTH << 2));
     CHECK(command.platter[0].targetVelocity == config::MAX_TARGET_TURNS_PER_SECOND);
     CHECK(command.platter[0].resistance == 0.0f);
     CHECK(command.platter[1].targetVelocity == 0.0f && command.platter[1].resistance == 1.0f);

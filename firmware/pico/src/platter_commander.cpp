@@ -11,6 +11,11 @@ float limit(float value, float low, float high) {
     return fmaxf(low, fminf(high, value));
 }
 
+uint8_t limitClicks(uint8_t commandFlags) {
+    const uint8_t strength = commandFlags >> 2;
+    return static_cast<uint8_t>((strength < config::MAX_CLICK_STRENGTH ? strength : config::MAX_CLICK_STRENGTH) << 2);
+}
+
 }  // namespace
 
 void PlatterCommander::setUsbActive(bool active) {
@@ -24,7 +29,7 @@ void PlatterCommander::onGameCommand(const dj::CommandPayload &wanted, uint32_t 
     haveGame_ = true;
     gameAtMs_ = nowMs;
 
-    command_.flags = dj::COMMAND_PC_ALIVE | (wanted.flags & dj::COMMAND_ENABLE_MOTORS);
+    command_.flags = dj::COMMAND_PC_ALIVE | (wanted.flags & dj::COMMAND_ENABLE_MOTORS) | limitClicks(wanted.flags);
     for (int side = 0; side < 2; ++side) {
         const dj::PlatterCommand &from = wanted.platter[side];
         dj::PlatterCommand &to = command_.platter[side];
