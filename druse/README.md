@@ -259,8 +259,9 @@ the other has a slider and a button. The slider that moved last places it. It ha
 What the player does shows on the glass: bars caught in a row make it glow and draw motes around it, a clean hit bends the
 scenery behind it, and a missed bar cracks it from that side. The cracks close within seconds, faster with every hit.
 
-The knobs only work in the menu, which is otherwise like the one below. In Board mode every third of a turn of the
-turntable moves the bar one third, and the motor clicks at the same places (`Turntables.clicks`). A turntable that is
+The knobs only work in the menu, which is otherwise like the one below. In Board mode the
+platter has three fixed zones, and the one it stands in is the third that the bar covers. The motor clicks at the borders
+between them (`Turntables.clicks`), so turning back over a click takes the bar back right there. A turntable that is
 played stands still, so every movement is the hand's. Only the one of a resting circle spins, and nothing on that side
 counts (`RingChart.spins()`, `Turntables.feel`). It stops before its circle comes into play. The menu and the pause have
 a setting for how strongly the turntables click (also the keys `,` and `.`). After a change both can be tried out for a while. The slider's lower, middle and upper third are the three heights.

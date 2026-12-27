@@ -8,8 +8,8 @@ const RING_PAD_HELP := [
 ]
 ## The board is played with crossed hands: a turntable goes with the controls across from it.
 const RING_BOARD_HELP := [
-	["Left turntable", "a third of a turn moves the bar by a third", "Right slider", "move the circle up or down", "Right button", "catch a bar, hold for a long one"],
-	["Right turntable", "a third of a turn moves the bar by a third", "Left slider", "move the circle up or down", "Left button", "catch a bar, hold for a long one"],
+	["Left turntable", "each third of it is a third of the circle", "Right slider", "move the circle up or down", "Right button", "catch a bar, hold for a long one"],
+	["Right turntable", "each third of it is a third of the circle", "Left slider", "move the circle up or down", "Left button", "catch a bar, hold for a long one"],
 ]
 const RING_KEY_HELP := [
 	["A  D", "turn the bar by a third", "S  W", "move the circle up or down", "F", "catch a bar, hold for a long one"],
@@ -18,7 +18,7 @@ const RING_KEY_HELP := [
 ## A single circle takes its orders from both sides, so the hands can share them.
 const RING_SINGLE_HELP := [
 	["Either stick left / right", "turn the bar by a third", "Either stick up / down", "move the circle up or down", "Press a stick (L3, R3), L1 or R1", "catch a bar, hold for a long one"],
-	["Either turntable", "a third of a turn moves the bar by a third", "Either slider", "move the circle up or down", "Either button", "catch a bar, hold for a long one"],
+	["Either turntable", "each third of it is a third of the circle", "Either slider", "move the circle up or down", "Either button", "catch a bar, hold for a long one"],
 	["A  D  or  J  L", "turn the bar by a third", "S  W  or  K  I", "move the circle up or down", "F  or  H", "catch a bar, hold for a long one"],
 ]
 ## Per stretch: its name, and what it is played with.

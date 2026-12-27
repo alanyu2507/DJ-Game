@@ -6,8 +6,8 @@ extends RingControls
 ##   Stick press        catches a bar; on a gamepad also L1 and R1
 ##
 ## The board shows up as a DualSense. Left/right is the angle a hand has turned the turntable, once
-## through the whole range for a full turn, and every third of a turn moves the bar one third. The
-## board's motor clicks at the same places. Up/down is the slider's position.
+## through the whole range for a full turn. The platter has three zones, one for each third of the circle, and
+## the board's motor clicks at the borders between them. Up/down is the slider's position.
 ##
 ## A single circle listens to both sides alike, so the hands can share the work as they like: on the
 ## board one turns either turntable, and the other has a slider and a button.
@@ -28,35 +28,31 @@ const SLIDES := 4.0
 const SLIDER_MARGIN := 0.12
 
 
-## The board's turntable: thirds counted between its clicks, which always lie at the same readings.
+## The board's turntable. Its clicks are the borders between three zones, and the zone it stands in is
+## the third that the bar covers, whatever happened before.
 class Platter:
 	const CIRCLE := 256
 	const STEP := CIRCLE / 3.0
 	## One of the readings with a click. The others are a third of a turn away.
 	const CLICK := 128.0
-	## A third isn't a whole number of readings, so the last bit is given away.
-	const TOLERANCE := 1.5
+	## How far past a click it has to be, in readings, so a shaky one right at it moves nothing.
+	const MARGIN := 2.0
 	const UNKNOWN := -1
-	var angle := UNKNOWN
-	var turned := 0.0
+	var zone := UNKNOWN
 
-	func steps(axis: float) -> int:
-		var now := clampi(roundi((axis + 1.0) * 0.5 * (CIRCLE - 1)), 0, CIRCLE - 1)
-		if angle != UNKNOWN:
-			turned += posmod(now - angle + CIRCLE / 2, CIRCLE) - CIRCLE / 2
-		else:
-			turned = fposmod(now - CLICK + STEP / 2.0, STEP) - STEP / 2.0 # from the nearest click
-		angle = now
-		var whole := 0
-		while absf(turned) >= STEP - TOLERANCE:
-			whole += int(signf(turned))
-			turned -= signf(turned) * STEP
-		return whole
+	## True if it went into another zone, or is read for the first time.
+	func read(axis: float) -> bool:
+		var place := fposmod(roundf((axis + 1.0) * 0.5 * (CIRCLE - 1)) - CLICK, CIRCLE)
+		var now := mini(floori(place / STEP), RingChart.THIRDS - 1)
+		var deep := fposmod(place, STEP)
+		if now == zone or (zone != UNKNOWN and minf(deep, STEP - deep) < MARGIN):
+			return false
+		zone = now
+		return true
 
-	## Takes the next reading as a new start.
+	## The next reading counts as the first.
 	func let_go() -> void:
-		angle = UNKNOWN
-		turned = 0.0
+		zone = UNKNOWN
 
 ## True for the DJ board, false for a gamepad whose sticks spring back.
 var board := false
@@ -151,7 +147,10 @@ func read_stick(i: int, stick: Vector2, delta: float) -> void:
 
 ## The board's turntable and slider as a stick, y up.
 func read_board(i: int, stick: Vector2) -> void:
-	_turn(i, _platters[i].steps(stick.x))
+	var fresh := _platters[i].zone == Platter.UNKNOWN
+	# With a single circle the turntable that is turned decides, not the one that is only there
+	if _platters[i].read(stick.x) and not (single and fresh and i != turning):
+		_turn(i, wrapi(_platters[i].zone - rings[i].third, -1, RingChart.THIRDS - 1))
 	var height := clampf(stick.y * 0.5 + 0.5, 0.0, 1.0) * RingChart.SLOTS
 	if height < _slots[i] - SLIDER_MARGIN or height > _slots[i] + 1.0 + SLIDER_MARGIN:
 		_slots[i] = clampi(floori(height), 0, RingChart.SLOTS - 1)

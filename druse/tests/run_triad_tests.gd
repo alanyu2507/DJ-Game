@@ -154,39 +154,39 @@ func _axis(reading: int) -> float:
 	return posmod(reading, 256) / 255.0 * 2.0 - 1.0
 
 
+## The place of a platter decides, and going back over a click takes the bar back right there.
 func _test_platter() -> void:
-	var platter := RingPlayer.Platter.new()
-	var steps := 0
+	var player := RingPlayer.new(true)
+	player.reset(null)
+	var ring := player.rings[0]
 	var places: Array[int] = []
-	for reading in range(128, 128 + 256 * 3 + 1):
-		var step := platter.steps(_axis(reading))
-		steps += step
-		if step:
-			places.append(reading - 128)
-	_check(steps == 9, "three turns of the platter are nine thirds, got %d" % steps)
-	_check(places[0] == 84 and places[2] == 255, "each comes at a third of a turn: %s" % str(places))
-	platter.let_go()
-	steps = 0
-	for reading in range(128, 188):
-		steps += platter.steps(_axis(reading))
+	var turn := func(from: int, to: int) -> void:
+		var was := ring.third
+		for reading in range(from, to, signi(to - from)):
+			player.read_board(0, Vector2(_axis(reading), 0.0))
+			if ring.third != was:
+				was = ring.third
+				places.append(posmod(reading, 256))
+	turn.call(150, 150 + 256 * 3 + 1)
+	_check(places.size() == 9 and ring.turned == 9, "three turns of the platter are nine thirds: %s" % str(places))
+	_check(absi(places[0] - 213) <= 3 and absi(places[1] - 43) <= 3 and absi(places[2] - 128) <= 3, "the bar moves at the clicks: %s" % str(places))
+	var before := ring.third
+	places.clear()
+	turn.call(150, 220)
+	turn.call(220, 200)
+	turn.call(200, 220)
+	turn.call(220, 200)
+	_check(places.size() == 4 and ring.third == before, "forward and back over one click takes the bar forward and back: %s" % str(places))
+	_check(places.all(func(place: int) -> bool: return absi(place - 213) <= 3), "at the same place both ways: %s" % str(places))
+	places.clear()
 	for i in 200:
-		steps += platter.steps(_axis(187)) # a hand that rests
-	for reading in range(187, 218):
-		steps += platter.steps(_axis(reading))
-	_check(steps == 1, "a third may be turned in two goes, got %d" % steps)
-	for reading in range(217, 148, -1):
-		steps += platter.steps(_axis(reading))
-	_check(steps == 1, "turning back takes a whole third again")
-	for reading in range(148, 126, -1):
-		steps += platter.steps(_axis(reading))
-	_check(steps == 0, "and then it goes back, got %d" % steps)
-	platter.steps(_axis(10))
-	platter.let_go()
-	_check(platter.steps(_axis(130)) == 0, "after a pause the platter may stand anywhere")
-	for from in [150, 100]: # between two clicks, one after the click at 128 and one before it
-		platter.let_go()
-		platter.steps(_axis(from))
-		_check(platter.steps(_axis(205)) == 0 and platter.steps(_axis(213)) == 1, "a third ends at its click, also from %d" % from)
+		player.read_board(0, Vector2(_axis(213 + (i * 7) % 3 - 1), 0.0))
+	_check(ring.third == before, "a shaky reading at a click moves nothing")
+	for from in [150, 60, 240]: # whatever happened before, the same place is the same third
+		player.read_board(0, Vector2(_axis(from), 0.0))
+		player.let_go()
+		player.read_board(0, Vector2(_axis(170), 0.0))
+		_check(ring.third == before, "after a pause the place still decides, from %d" % from)
 
 
 func _test_slider() -> void:
@@ -230,7 +230,11 @@ func _test_single() -> void:
 	_check(player.rings[0].slot == 2, "until it moves")
 	for reading in range(10, 140):
 		player.read_board(1, Vector2(_axis(reading), -1.0))
-	_check(player.rings[0].third == 1 and player.turning == 1, "either turntable turns it")
+	_check(player.rings[0].third == player._platters[1].zone and player.turning == 1, "either turntable turns it")
+	player.let_go()
+	player.read_board(0, Vector2(_axis(10), 1.0))
+	player.read_board(1, Vector2(_axis(140), -1.0))
+	_check(player.rings[0].third == player._platters[1].zone, "after a pause the one that turned last still decides")
 
 
 ## Two circles take turns, and when both are played, turning is all that counts.
@@ -291,6 +295,11 @@ func _test_spins() -> void:
 	for i in 60:
 		hand.read_board(1, Vector2(_axis(i * 5 % 256), 0.0))
 		hand.rest(1)
-	hand.rings[1] = RingControls.Ring.new()
-	hand.read_board(1, Vector2(_axis(59 * 5 % 256), 0.0))
-	_check(resting.spins(1, 10.0) and hand.rings[1].turned == 0, "what a spinning turntable did doesn't count later")
+	for third in 3:
+		hand.rings[1].third = 0
+		hand.listen(resting, 10.0, FRAME) # rests
+		_check(hand.rings[1].third == 0, "a resting bar stays")
+		hand.read_board(1, Vector2(_axis(170 + third * 85), 0.0))
+		_check(hand.rings[1].third == third, "a circle that wakes up has its bar where the turntable stands")
+		hand.rest(1)
+	_check(resting.spins(1, 10.0), "and its turntable spins before that")
