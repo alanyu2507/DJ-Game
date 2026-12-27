@@ -59,7 +59,8 @@ counts only while the STM32 reports the platter as held, or while no motor drive
 still. A slider has to move about 1% before it counts.
 
 The game can ask for clicks, up to 15 per turn (the upper four bits of a platter's command flags). The STM32 makes the
-hand feel one after each part of a turn, and when the hand lets go, the stick goes back to the last click.
+hand feel one after each part of a turn, and when the hand lets go, the stick goes back to the last click. Clicks are always at 128 and whole
+parts of 256 from there.
 
 With STM32 firmware that doesn't report holds, the Pico guesses them from the speed. `python tools\dj_tool.py noise`
 measures how far your motors are from its limits, which are in `src/config.h`.

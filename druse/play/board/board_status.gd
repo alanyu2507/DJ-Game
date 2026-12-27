@@ -44,7 +44,7 @@ func motor_on(deck: int) -> bool:
 	return _has(deck, MOTOR_ON)
 
 
-## The STM32 feels a hand on it, so its motor lets it turn freely.
+## Only a hand turns it now, by command or because the STM32 noticed a hold.
 func is_held(deck: int) -> bool:
 	return _has(deck, HELD)
 
@@ -65,7 +65,7 @@ func describe() -> String:
 		elif needs_restart(deck):
 			state = "needs restart"
 		elif is_held(deck):
-			state = "held by a hand"
+			state = "in the hand"
 		elif motor_on(deck):
 			state = "motor on"
 		var errors := _bytes.decode_u32(ERRORS_AT + deck * 4)

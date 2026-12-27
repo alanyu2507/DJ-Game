@@ -45,7 +45,7 @@ enum PlatterFlag : uint8_t {
     PLATTER_ENCODER_OK = 1 << 1,
     PLATTER_MOTOR_ON = 1 << 2,
     PLATTER_NEEDS_RESTART = 1 << 3,     // stays off until the Pico sends "off", then "on"
-    PLATTER_HELD = 1 << 4,              // a hand holds it, so the motor lets it turn freely
+    PLATTER_HELD = 1 << 4,              // only a hand turns it: by command, or because a hold was noticed
 };
 
 struct PlatterState {
@@ -95,6 +95,7 @@ enum CommandFlag : uint8_t {
 
 enum PlatterCommandFlag : uint8_t {
     PLATTER_SPIN = 1 << 0,
+    PLATTER_BY_HAND = 1 << 1,     // no motor, only drag and clicks; wins over PLATTER_SPIN
     PLATTER_CLICKS = 0xF0,        // the upper four bits: clicks per turn while held, 0 for none
 };
 

@@ -76,7 +76,7 @@ typedef struct {              // type 2, 52 bytes
 } TelemetryPayload;
 
 typedef struct {              // 20 bytes
-    uint8_t  flags;              // bit 0: spin, bits 4-7: clicks per turn while held (0 = none)
+    uint8_t  flags;              // bit 0: spin, 1: by hand, bits 4-7: clicks per turn (0 = none)
     float    targetVelocity;     // turns per second, positive = clockwise (33 1/3 rpm = 0.556)
     float    resistance;         // 0.0 = normal feel, 1.0 = heaviest
     float    vibrationStrength;  // 0.0-1.0 of the STM32's limit
@@ -106,29 +106,41 @@ typedef struct {              // type 3, 41 bytes
 
 - **On:** set "PC alive" and "enable motors". Both platters then hold their position like a spring: turned by hand and let go, they return.
 - **Spin:** set a platter's spin bit and target speed (0 to 1 turn/s; higher values are limited). Clear the spin bit to slow it to a stop; the spring then holds it wherever it stopped.
+- **By hand:** set a platter's by-hand bit for a platter that the player turns, see below.
 - **Off:** clear "enable motors". The platters turn freely.
 - **Starting takes about half a second.** Wait for the "motor on" bit.
 - **"Off" must come before "on".** After power-up, a lost link, a lost PC or a motor fault, the motor stays off and "needs restart" is set. Send "enable motors" = 0 for at least 50 ms, then 1. Do this only when the game asks again, never automatically.
 - The two platters are independent: one can stop with a fault while the other keeps running.
 
-## Holding a platter
+## A platter in the player's hand
 
-While a platter's spin bit is set, a hand can take it over at any time, also while it is still speeding up:
+Bit 1 of a platter's command flags, "by hand", is for a platter that the player works. The motor never drives it, and nothing has to be detected:
 
-- **Held:** as soon as a hand holds, slows or pushes the platter, the motor stops driving it and sets "held". The platter then turns freely with a small constant drag, the same in both directions and at every angle, without any pull towards a position. `resistance` adds to that drag. Vibrations keep working.
-- **Let go:** the platter speeds up again by itself and "held" clears. This is not a restart after a fault, so it needs nothing from the Pico.
-- `positionTurns` and `velocity` stay true and continuous through all of this. `targetVelocity` is 0 while held and then ramps up from the platter's real speed.
-- Clearing the spin bit or "enable motors", a lost link and a fault all end "held" and do what they always do.
-- STATE flag bit 1 tells the Pico that this firmware detects holds. Without it, the Pico guesses from the speed.
+- It stays where it is, and turns with an even drag in both directions and with the clicks below. `resistance` adds to the drag. There is no spring, and vibrations work.
+- If it is spinning when the bit is set, the motor first brakes it to a stop, in 0.6 s at most.
+- "held" is set from then on until the bit is cleared, and `targetVelocity` is 0.
+- The bit wins over the spin bit. It needs "enable motors" like everything else, and all safety rules stay the same.
+
+## A spinning platter
+
+- **Without clicks** (bits 4 to 7 are 0), it just spins, and no hold is detected. The motor pushes only gently, so a hand can hold or turn it, and it catches up again by itself. "held" stays off.
+- **With clicks,** a hand can take it over at any time, also while it is still speeding up:
+
+  - **Held:** as soon as a hand holds, slows or pushes the platter, the motor stops driving it and sets "held". The platter then turns freely with a small constant drag, the same in both directions and at every angle, without any pull towards a position. `resistance` adds to that drag. Vibrations keep working.
+  - **Let go:** the platter speeds up again by itself and "held" clears. This is not a restart after a fault, so it needs nothing from the Pico.
+  - `positionTurns` and `velocity` stay true and continuous through all of this. `targetVelocity` is 0 while held and then ramps up from the platter's real speed.
+  - Clearing the spin bit or "enable motors", a lost link and a fault all end "held" and do what they always do.
+  - STATE flag bit 1 tells the Pico that this firmware detects holds. Without it, the Pico guesses from the speed.
 
 ## Clicks
 
-While a platter is held, the hand feels a click after each part of a turn, so the player knows that the bar has moved. Bits 4 to 7 of the platter's command flags say how many clicks a full turn has: 3 for every third of a turn, 8 for every eighth, 0 for none.
+While a platter is by hand or held, the player feels a click after each part of a turn, so the player knows that the bar has moved. Bits 4 to 7 of the platter's command flags say how many clicks a full turn has: 3 for every third of a turn, 8 for every eighth, 0 for none.
 
-- The first click comes one part after the place where the hand took hold, in either direction. Going back needs a full part from the last click. Every new hold starts over.
-- A click is extra resistance over the last bit before that place, which vanishes as soon as the place is reached. Like the drag, it only works against the movement: it never pulls or pushes, and a still platter feels nothing.
+- The first click comes one part after the place where the platter came to rest or the hand took hold, in either direction. Going back needs a full part from the last click. Every new hold starts over.
+- **By hand,** a click works like a ratchet: over the last 0.03 turns before that place, the platter resists more and more, and once past it, it is pushed on over the next 0.03 turns. Everywhere else there is only the drag.
+- **In a spinning platter that is held,** a click is only extra resistance over the last bit before that place, so that it can't disturb the detection.
 - The number can change at any time. The parts then count from where the platter is.
-- When the hold ends, the Pico turns stick X back to the last click.
+- In stick X, the clicks are always at 128 and whole parts of 256 from there. The Pico turns it back to the last click when "held" is set and when it clears.
 
 ## Vibration
 

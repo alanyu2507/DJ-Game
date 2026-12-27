@@ -20,8 +20,12 @@ int wholeStep(float steps) { return static_cast<int>(lroundf(steps)) % static_ca
 void HandAngle::setClicks(uint8_t perTurn) {
     if (perTurn == clicks_) return;
     clicks_ = perTurn;
-    click_ = wrap(click_ + past_);   // the new ones count from here
+    click_ = wrap(click_ + past_);
     past_ = 0.0f;
+    if (!clicks_) return;
+    const float apart = STEPS / clicks_;
+    click_ = wrap(START + roundf((click_ - START) / apart) * apart);
+    shown_ = wholeStep(click_);
 }
 
 void HandAngle::add(const dj::PlatterState &platter, bool detectsHolds, float seconds) {
@@ -39,8 +43,10 @@ void HandAngle::add(const dj::PlatterState &platter, bool detectsHolds, float se
         havePosition_ = true;
         return;
     }
-    if (inHand_ && !inHand) letGo();
+    const bool held = platter.flags & dj::PLATTER_HELD;
+    if ((inHand_ && !inHand) || (held && !held_)) letGo();   // the STM32's clicks start over too
     inHand_ = inHand;
+    held_ = held;
     if (inHand && fabsf(moved) <= 0.5f) turn(moved * STEPS);   // faster: the encoder started over
 }
 
