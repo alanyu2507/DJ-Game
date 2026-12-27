@@ -2,6 +2,7 @@ extends Node3D
 ## Druse: connects a level's chart and world with the controls, rules, sound and dial.
 ## Levels are the files in play/levels/ (see README.md, "Making a level").
 ##
+## With the DJ board, M switches or restarts its motors, - and = set their resistance, [ and ] their speed.
 ## Tab shows the frame-rate readout. 1 to 4 fix how large the scene is drawn, 0 is automatic.
 ## For stills:  godot --path druse -- --shot=out.png --beat=40 [--size=1920x1080] [--menu] [--pace=1] [--level=NAME]
 ##   (add --off=0.15 to see what missed turns look like)
@@ -32,6 +33,8 @@ var _player: PlayerControls
 var _until := INF
 var _menu_since := -INF
 var _held := 0.0
+var _turntables := Turntables.new()
+var _log := PlayLog.new()
 
 
 func _ready() -> void:
@@ -41,6 +44,10 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS) # stays empty the first time
 	_text.board = settings.get_value("controls", "board", false)
+	_turntables.use_settings(settings)
+	_turntables.clicks = PlayerControls.BOARD_CLICKS
+	if _text.board:
+		_turntables.connect_board()
 	for level in _levels:
 		_text.levels.append(level.name)
 	get_viewport().size_changed.connect(_fit)
@@ -98,6 +105,9 @@ func start(watch: bool, from_beat := -INF) -> void:
 		_session.skip_to(from_beat)
 	_live.begin(_session)
 	_mixer.play(_chart.to_seconds(_session.beat))
+	_sharpness.playing = true
+	_turn_platters()
+	_log.note("level starts: %s, %s" % [_levels[_level].name, DialText.PACES[_text.pace]])
 
 
 func _show_menu() -> void:
@@ -109,6 +119,8 @@ func _show_menu() -> void:
 	_player = null
 	_live.rest(_chart)
 	_dial.show_game(false)
+	_sharpness.playing = false
+	_turn_platters()
 
 
 func _finish() -> void:
@@ -133,6 +145,17 @@ func _set_paused(paused: bool) -> void:
 	_text.paused = paused
 	_live.paused = paused
 	_mixer.set_paused(paused)
+	if _player:
+		_player.let_go()
+	_turn_platters()
+
+
+## The turntables only spin while someone plays.
+func _turn_platters() -> void:
+	if _player and _text.board and not _text.paused:
+		_turntables.spin()
+	else:
+		_turntables.stop()
 
 
 func _on_struck(deck: int, hit: bool) -> void:
@@ -143,9 +166,8 @@ func _on_struck(deck: int, hit: bool) -> void:
 		return
 	_live.strike_flash[deck] = 1.0
 	_dial.spark(deck, _session)
-	var pads := Input.get_connected_joypads()
-	if _player and not pads.is_empty():
-		Input.start_joy_vibration(pads[0], 0.0, 0.5, 0.07)
+	if _player and not _turntables.shake(deck, Turntables.STRIKE):
+		_rumble(0.0, 0.5, 0.07)
 
 
 ## Being in place when a turn or a change of width ends cuts the lasers off.
@@ -155,9 +177,14 @@ func _on_arrived(deck: int, control: String) -> void:
 	if control == "knob":
 		return
 	_dial.shear(deck, _session)
+	if _player and not _turntables.shake(deck, Turntables.ARRIVE):
+		_rumble(0.35, 0.25, 0.09)
+
+
+func _rumble(weak: float, strong: float, seconds: float) -> void:
 	var pads := Input.get_connected_joypads()
-	if _player and not pads.is_empty():
-		Input.start_joy_vibration(pads[0], 0.35, 0.25, 0.09)
+	if not pads.is_empty():
+		Input.start_joy_vibration(pads[0], weak, strong, seconds)
 
 
 ## The lasers of a turn that wasn't made run on past the glass by themselves (see LaserEnds).
@@ -183,7 +210,12 @@ func _process(delta: float) -> void:
 		_advance(delta)
 	elif not _session:
 		_live.idle(delta)
+	for deck in 2:
+		_turntables.hum(deck, _session != null and _session.scored[deck] and _dial.is_cutting(deck))
+	_turntables.update()
+	_text.stopped = _turntables.stopped()
 	_draw_scene(delta)
+	_log.follow(delta, _turntables, _describe_picture)
 	if _readout.visible:
 		_update_readout()
 
@@ -242,6 +274,8 @@ func _input(event: InputEvent) -> void:
 		_use_detail((_detail + 1) % DETAILS.size())
 	if event is InputEventKey:
 		_picture_keys(event.keycode)
+		if _text.board:
+			_turntable_keys(event.keycode)
 
 
 ## Everything needed to play can be reached with only the knobs and strike buttons.
@@ -288,8 +322,17 @@ func _click(id: String) -> void:
 
 func _use_board(board: bool) -> void:
 	_text.board = board
+	if board:
+		_turntables.connect_board()
+	else:
+		_turntables.disconnect_board()
+	_save_settings()
+
+
+func _save_settings() -> void:
 	var settings := ConfigFile.new()
-	settings.set_value("controls", "board", board)
+	settings.set_value("controls", "board", _text.board)
+	_turntables.write_settings(settings)
 	settings.save(SETTINGS)
 
 
@@ -308,10 +351,30 @@ func _picture_keys(key: Key) -> void:
 		_sharpness.pick(key - KEY_1)
 
 
+## Works during a level, so the change can be felt. Shows the values on screen.
+func _turntable_keys(key: Key) -> void:
+	match key:
+		KEY_M: _turntables.toggle()
+		KEY_MINUS: _turntables.change_resistance(-1)
+		KEY_EQUAL: _turntables.change_resistance(1)
+		KEY_BRACKETLEFT: _turntables.change_speed(-1)
+		KEY_BRACKETRIGHT: _turntables.change_speed(1)
+		_: return
+	_turn_platters()
+	_save_settings()
+	_readout.show()
+
+
 func _use_detail(detail: int) -> void:
 	_detail = detail
 	_world.detail = detail
 	_world.use_detail()
+
+
+func _describe_picture() -> String:
+	var drawn := _sharpness.render_size()
+	return "graphics card %.1f ms, processor %.1f ms, drawn at %d x %d, %s" % [
+		_sharpness.gpu_ms, _sharpness.cpu_ms, drawn.x, drawn.y, RenderingServer.get_video_adapter_name()]
 
 
 func _update_readout() -> void:
@@ -320,6 +383,8 @@ func _update_readout() -> void:
 	_readout.text = "%d fps   %s\nwindow %d x %d   3D drawn at %d x %d (%s)\ngraphics card %.1f ms per frame   processor %.1f ms   sound delay %.0f ms   detail %s" % [
 		Engine.get_frames_per_second(), RenderingServer.get_video_adapter_name(), window.x, window.y, drawn.x, drawn.y,
 		"auto" if _sharpness.automatic else "fixed", _sharpness.gpu_ms, _sharpness.cpu_ms, AudioServer.get_output_latency() * 1000.0, DETAILS[_detail]]
+	if _text.board:
+		_readout.text += "\n" + _turntables.describe()
 
 
 func _run_arguments() -> void:

@@ -7,9 +7,6 @@ extends Node3D
 ## How far an end may be from its laser, in rim positions, and by how much it slips off.
 const REACH := 0.055
 const SLIP := 0.02
-## Seconds after a move counted as made in which the looser reach of the rules applies, while
-## the port is eased onto its light.
-const GRACE := 0.6
 const RIM := 0.985
 const OVERRUN := 0.62
 const SPARKS := 150
@@ -33,7 +30,6 @@ var _dust: MultiMesh
 var _sparks: Array[Spark] = []
 var _due := Vector2.ZERO
 var _next := 0
-var _grace := 0.0
 var _heat := Vector2.ZERO
 var _laser := Color.WHITE
 var _random := RandomNumberGenerator.new()
@@ -102,7 +98,6 @@ func clear() -> void:
 	held = Vector2.ONE
 	lit = Vector2.ZERO
 	burst = 0.0
-	_grace = 0.0
 	_heat = Vector2.ZERO
 	_on = [false, false]
 	for spark in _sparks:
@@ -112,12 +107,9 @@ func clear() -> void:
 
 ## want: the lasers' places on the rim. running: whether they reach it right now.
 func follow(port: Vector2, want: Vector2, running: bool, shown: float, delta: float) -> void:
-	_grace = maxf(_grace - delta, 0.0)
 	for end in 2:
 		var off := absf(port[end] - want[end])
 		var reach := REACH + SLIP if _on[end] else REACH
-		if _grace > 0.0:
-			reach = maxf(reach, Session.ARRIVAL_REACH * 1.5) # wheel and slider may both be off
 		_on[end] = running and off < reach
 		lit[end] = move_toward(lit[end], 1.0 if running else 0.0, delta * 9.0)
 		if running:
@@ -137,12 +129,16 @@ func follow(port: Vector2, want: Vector2, running: bool, shown: float, delta: fl
 	_move_sparks(delta)
 
 
+## Both ends stand on their lasers right now.
+func is_cutting() -> bool:
+	return _on[0] and _on[1]
+
+
 ## Both lasers are cut on the beat.
 func shear(port: Vector2) -> void:
 	if burst > 0.9: # a turn and a new width that end together
 		return
 	burst = 1.0
-	_grace = GRACE
 	_heat = Vector2.ONE
 	held = Vector2.ONE
 	for end in 2:

@@ -1,0 +1,23 @@
+# Builds BoardHid for Windows, from Linux or MSYS2 with MinGW:
+#   git clone -b 4.5 https://github.com/godotengine/godot-cpp
+#   scons godot_cpp=PATH/TO/godot-cpp platform=windows arch=x86_64 use_mingw=yes target=template_release
+#
+# fake_hid=yes builds it for this machine with a pretend board instead, for tests:
+# requests are appended to the file in $BOARD_HID_LOG.
+from SCons.Script import ARGUMENTS, Exit, Glob, SConscript
+
+if "godot_cpp" not in ARGUMENTS:
+    print("Say where godot-cpp is: godot_cpp=PATH")
+    Exit(1)
+fake = ARGUMENTS.pop("fake_hid", "no") == "yes"
+godot_cpp = ARGUMENTS.pop("godot_cpp")
+ARGUMENTS["build_profile"] = File("build_profile.json").abspath
+
+env = SConscript(godot_cpp + "/SConstruct")
+sources = ["board_hid.cpp", "register.cpp", "hid_device_fake.cpp" if fake else "hid_device_windows.cpp"]
+if env["platform"] == "windows":
+    env.Append(LIBS=["hid", "setupapi"])
+env.Append(LINKFLAGS=["-s"])   # no debug symbols
+env["SHLIBPREFIX"] = ""
+name = "bin/board_hid.%s.%s%s" % (env["platform"], env["arch"], env["SHLIBSUFFIX"])
+Default(env.SharedLibrary(name, sources))

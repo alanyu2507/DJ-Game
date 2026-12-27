@@ -27,6 +27,8 @@ const LATE_PRESS := 0.3
 const CLOSED := 0.02
 ## The halves stand open towards the player like an altarpiece, in degrees.
 const OPEN := 9.0
+## Per second, how fast a port glides to its segment.
+const GLIDE := 32.0
 const PIVOT := 0.21
 
 @export var glass: ShaderMaterial
@@ -52,6 +54,8 @@ var _lamps: Array[SpotLight3D] = []
 var _lean: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _speed: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _wheels := Vector2.ZERO
+## Where the ports are drawn: they glide to the next segment in a few frames. x wheel, y slider.
+var _hands: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 var _colors := Palette.new()
 
 
@@ -130,6 +134,11 @@ func shear(deck: int, session: Session) -> void:
 		_ends[deck].shear(want)
 
 
+## Is this port cutting both of its lasers right now?
+func is_cutting(deck: int) -> bool:
+	return _ends[deck].is_cutting()
+
+
 ## Point on the dial for a rim position and radius.
 static func on_rim(deck: int, at: float, radius: float) -> Vector2:
 	var angle := deg_to_rad(PlayerControls.RIM_FROM + PlayerControls.RIM_SPAN * at)
@@ -151,6 +160,7 @@ func show_game(playing: bool) -> void:
 		_breaks[deck].visible = playing
 		_breaks[deck].clear()
 		_boxes[deck] = Vector4.ZERO
+		_hands[deck] = Vector2.ZERO
 	_sparks = Vector2.ZERO
 	_caught = Vector2.ZERO
 	_cloud = 0.0
@@ -172,9 +182,11 @@ func rest(live: Live, delta: float) -> void:
 		var pull := Vector3.ZERO
 		if live.session:
 			var hand := live.session.controls.decks[deck]
+			var glide := 1.0 - exp(-GLIDE * delta) if _hands[deck].y > 0.0 else 1.0
+			_hands[deck] = _hands[deck].lerp(Vector2(hand.wheel, hand.slider), glide)
 			# Turning the wheel tips the half after it, and a kick makes it nod.
-			pull = Vector3((0.5 - hand.wheel) * 7.0, live.kick * 0.9, (hand.wheel - _wheels[deck]) * 90.0 * side)
-			_wheels[deck] = hand.wheel
+			pull = Vector3((0.5 - _hands[deck].x) * 7.0, live.kick * 0.9, (_hands[deck].x - _wheels[deck]) * 90.0 * side)
+			_wheels[deck] = _hands[deck].x
 		pull += Vector3(sin(live.clock * 0.41 + deck), sin(live.clock * 0.33 + deck * 2.0), 0.0) * 1.1
 		var step := minf(delta, 0.05)
 		_speed[deck] += ((pull - _lean[deck]) * 60.0 - _speed[deck] * 9.0) * step
@@ -198,6 +210,7 @@ func _draw_mix(session: Session, delta: float) -> void:
 	var now := session.beat
 	_shown = BEATS_SHOWN_SONG if chart.track else BEATS_SHOWN
 	glass.set_shader_parameter("beats_shown", _shown)
+	glass.set_shader_parameter("segments", chart.segments)
 	var far := now + _shown
 	var blocks := PackedVector4Array()
 	var strikes := PackedVector4Array()
@@ -304,7 +317,7 @@ func _draw_hands(session: Session, energy: PackedFloat32Array, delta: float) -> 
 	_strength = Vector2.ZERO
 	for deck in 2:
 		var hand := session.controls.decks[deck]
-		ports.append(Chart.span(hand.wheel, hand.slider))
+		ports.append(Chart.span(_hands[deck].x, _hands[deck].y))
 		var fits := session.overlap(deck)
 		var good := 1.0 if fits < 0.0 or fits > 0.5 or session.chart.in_gap(deck, session.beat) else 0.0
 		_match[deck] = lerpf(_match[deck], good, 1.0 - exp(-18.0 * delta))
@@ -320,6 +333,7 @@ func _draw_hands(session: Session, energy: PackedFloat32Array, delta: float) -> 
 		var metal := _cuffs[deck].material_override as ShaderMaterial
 		for pair in [["port", ports[deck]], ["fits", _match[deck]], ["power", _strength[deck]], ["spark", _sparks[deck]]]:
 			metal.set_shader_parameter(pair[0], pair[1])
+		metal.set_shader_parameter("segments", session.chart.segments)
 		_aim_lamp(deck, ports[deck])
 		var want := session.chart.opening(deck, session.beat)
 		var running := want.y - want.x > CLOSED and not session.chart.in_gap(deck, session.beat) and session.beat < session.chart.length

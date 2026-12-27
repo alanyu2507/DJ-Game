@@ -5,7 +5,7 @@ extends RefCounted
 ## Two hands: at most two things may change at any moment. A strike counts only at
 ## its own instant, so a move may start right on it.
 ## One thumb: a deck's wheel and knob never move together, on a gamepad or on the board.
-## Real mix: a deck never opens onto stems that are silent in the song.
+## Real mix: a deck never opens a whole segment onto a stem that is silent in the song.
 
 const MAX_CHANGES := 2
 const SILENT := 0.05
@@ -32,7 +32,7 @@ static func problems(chart: Chart) -> Array[String]:
 			for i in range(1, own.size()):
 				if own[i].start < own[i - 1].end - _SMALL:
 					found.append("bar %.2f: %s %d moves before its last move ends" % [own[i].end / Chart.BEATS_PER_BAR, control, deck])
-				if is_equal_approx(own[i].to, own[i - 1].to):
+				if is_equal_approx(own[i].to, own[i].from):
 					found.append("bar %.2f: %s %d moves nowhere" % [own[i].end / Chart.BEATS_PER_BAR, control, deck])
 	for strike in chart.strikes:
 		if chart.in_gap(strike.deck, strike.beat) or chart.target(strike.deck, "slider", strike.beat) <= Chart.CLOSED:
@@ -62,10 +62,12 @@ static func silent_openings(chart: Chart) -> Array[String]:
 		for bar in int(chart.length / Chart.BEATS_PER_BAR):
 			var first := bar * Chart.BEATS_PER_BAR
 			var open := chart.opening(deck, first + 2.0)
+			if not chart.track: # putting a mix on segments may spill a little onto a neighbor
+				open = Chart.span(chart.composed(deck, "wheel", first + 2.0), chart.composed(deck, "slider", first + 2.0))
 			if chart.in_gap(deck, first + 2.0):
 				continue
 			for stem in Chart.STEMS.size():
-				if minf(open.y, (stem + 1) * 0.25) - maxf(open.x, stem * 0.25) < 0.2:
+				if minf(open.y, (stem + 1) * 0.25) - maxf(open.x, stem * 0.25) < 0.6 / chart.segments:
 					continue
 				var loudest := 0.0
 				for step in Chart.BEATS_PER_BAR * chart.level_rate:

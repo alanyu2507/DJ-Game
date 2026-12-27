@@ -14,10 +14,6 @@ const STRIKE_WINDOW := 0.17
 const STRIKE_CLEAN := 0.07
 ## Seconds after the end of a move in which arriving still counts as on time.
 const ARRIVAL_WINDOW := 0.15
-## A port this close to its block is eased onto it, so a thumb needn't be exact. Only
-## while the block is steady: during a move it would carry the port along by itself.
-const MAGNET_REACH := 0.1
-const MAGNET_PULL := 3.0
 ## [overlap of port and block needed, credit]
 const GRADES := [[0.78, 1.0], [0.5, 0.7], [0.25, 0.3]]
 ## A mark at least this good keeps the run going.
@@ -25,8 +21,7 @@ const KEEPS_RUN := 0.55
 const STRIKE_WEIGHT := 2.0
 ## Falling lines and staying on a block count less than what the player does on the beat.
 const STEADY_WEIGHT := 0.3
-## How close wheel and slider must be to the end of a move, and what arriving is worth.
-const ARRIVAL_REACH := 0.12
+## What arriving is worth.
 const ARRIVAL_WEIGHT := {wheel = 3.0, slider = 3.0, knob = 1.5}
 
 enum Line { WAITING, CAUGHT, MISSED }
@@ -61,7 +56,7 @@ func _init(new_chart: Chart, new_controls: Controls, both_decks := true) -> void
 	controls = new_controls
 	controls.reset(chart)
 	beat = -chart.lead_in
-	written = AutoControls.new(chart)
+	written = AutoControls.new(chart, true)
 	for move in chart.moves:
 		_arrivals.append(move)
 	_arrivals.sort_custom(func(a: Chart.Move, b: Chart.Move) -> bool: return a.end < b.end)
@@ -89,7 +84,6 @@ func update(new_beat: float, delta: float) -> void:
 		_auto.poll(beat, delta)
 		controls.decks[1] = _auto.decks[1]
 	for deck in 2:
-		_pull(deck, delta)
 		_judge_lines(deck, before)
 		_judge_strikes(deck)
 	_judge_arrivals()
@@ -102,8 +96,7 @@ func _judge_arrivals() -> void:
 	var waiting: Array[Chart.Move] = []
 	while not _arrivals.is_empty() and _arrivals[0].end <= beat:
 		var move: Chart.Move = _arrivals.pop_front()
-		var there := controls.decks[move.deck].knob == int(move.to) if move.control == "knob" \
-			else absf(controls.decks[move.deck].get(move.control) - move.to) < ARRIVAL_REACH
+		var there := _is_there(move)
 		if there:
 			_judge_move(move, true)
 		elif chart.seconds(beat - move.end) < ARRIVAL_WINDOW:
@@ -113,21 +106,21 @@ func _judge_arrivals() -> void:
 	_arrivals = waiting + _arrivals
 
 
+## The port's lower end on exactly the right segment, or exactly as wide as asked. A closed deck
+## asks for the smallest width.
+func _is_there(move: Chart.Move) -> bool:
+	var hand := controls.decks[move.deck]
+	match move.control:
+		"wheel": return absf(hand.low() - move.to) < 0.01
+		"slider": return absf(hand.slider - maxf(move.to, 1.0 / chart.segments)) < 0.01
+	return hand.knob == int(move.to)
+
+
 func _judge_move(move: Chart.Move, there: bool) -> void:
 	if not scored[move.deck]:
 		return
 	_mark(1.0 if there else 0.0, ARRIVAL_WEIGHT[move.control])
 	(arrived if there else strayed).emit(move.deck, move.control)
-
-
-func _pull(deck: int, delta: float) -> void:
-	if chart.in_gap(deck, beat):
-		return
-	var hand := controls.decks[deck]
-	for control in ["wheel", "slider"]:
-		var error: float = chart.target(deck, control, beat) - hand.get(control)
-		if absf(error) < MAGNET_REACH:
-			hand.set(control, hand.get(control) + error * (1.0 - exp(-MAGNET_PULL * delta)))
 
 
 ## A little after each line's beat, so turning the knob right on it still counts.
@@ -190,21 +183,27 @@ func overlap(deck: int) -> float:
 	var want := chart.opening(deck, beat)
 	var hand := controls.decks[deck]
 	var have := Chart.span(hand.wheel, hand.slider)
-	if want.y - want.x < 0.03 and hand.slider < 0.08:
+	if _rests(deck):
 		return -1.0
 	var both := maxf(0.0, minf(want.y, have.y) - maxf(want.x, have.x))
 	var either := maxf(want.y, have.y) - minf(want.x, have.x)
 	return 1.0 if either < 0.01 else both / either
 
 
-## How far the player's port is open onto one stem, 0..1. The lights follow it.
+## The deck should be closed and its hand is as far down as it goes.
+func _rests(deck: int) -> bool:
+	return chart.closed(deck, beat) and controls.decks[deck].slider < 1.0 / chart.segments + 0.01
+
+
+## How far the player's port is open onto one stem, 0..1. The lights follow it. One segment
+## is enough to open a stem fully, so narrow ports at a hard pace don't leave the world dark.
 func stem_open(deck: int, stem: int) -> float:
-	return port_open(controls.decks[deck], stem)
+	return 0.0 if _rests(deck) else port_open(controls.decks[deck], stem, 1.0 / chart.segments)
 
 
-static func port_open(hand: Controls.Deck, stem: int) -> float:
+static func port_open(hand: Controls.Deck, stem: int, full := 0.25) -> float:
 	var port := Chart.span(hand.wheel, hand.slider)
-	return clampf((minf(port.y, (stem + 1) * 0.25) - maxf(port.x, stem * 0.25)) * 4.0, 0.0, 1.0)
+	return clampf((minf(port.y, (stem + 1) * 0.25) - maxf(port.x, stem * 0.25)) / full, 0.0, 1.0)
 
 
 func _mark(credit: float, weight := 1.0) -> void:
