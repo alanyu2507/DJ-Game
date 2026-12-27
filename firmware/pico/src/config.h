@@ -50,6 +50,7 @@ constexpr int KNOB_HYSTERESIS = 60;          // stops flicker on the edge of a r
 
 // Limits on what the game may ask of the platters. The STM32 has its own as well.
 constexpr float MAX_TARGET_TURNS_PER_SECOND = 1.0f;   // 60 rpm
+constexpr uint8_t MAX_CLICK_STRENGTH = 36;            // in 5% of the STM32's tuned strength
 constexpr float MIN_VIBRATION_HZ = 10.0f;
 constexpr float MAX_VIBRATION_HZ = 200.0f;
 

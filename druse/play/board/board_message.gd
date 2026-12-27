@@ -7,6 +7,9 @@ const REPORT := 0xE0
 const VERSION := 1
 const PLATTERS := 1
 const ENABLE_MOTORS := 0x02
+## The click strength sits above the first two flags, in twentieths of the tuned one.
+const STRENGTH_SHIFT := 2
+const STRENGTH_STEPS := 20
 const SPIN := 0x01
 const BY_HAND := 0x02
 const CLICKS_SHIFT := 4
@@ -29,8 +32,9 @@ class Platter:
 	var vibration := 0
 
 
-## With motors false everything is zero, which means idle.
-static func pack(motors: bool, platters: Array[Platter]) -> PackedByteArray:
+## With motors false everything is zero, which means idle. A click strength of 1 is the one
+## tuned into the STM32.
+static func pack(motors: bool, platters: Array[Platter], click_strength := 1.0) -> PackedByteArray:
 	var bytes := PackedByteArray()
 	bytes.resize(SIZE)
 	bytes[0] = REPORT
@@ -41,6 +45,8 @@ static func pack(motors: bool, platters: Array[Platter]) -> PackedByteArray:
 	if not motors:
 		return bytes
 	bytes[5] = ENABLE_MOTORS
+	if not is_equal_approx(click_strength, 1.0): # which is what 0 means
+		bytes[5] |= roundi(click_strength * STRENGTH_STEPS) << STRENGTH_SHIFT
 	for deck in 2:
 		var at: int = PLATTER_AT[deck]
 		var platter := platters[deck]

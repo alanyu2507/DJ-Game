@@ -259,6 +259,18 @@ func _test_turntables() -> void:
 	tables.update()
 	_check(line.sent[-1][6] == 0x32 and line.sent[-1].decode_float(7) == 0.0, "a platter in play is turned by hand")
 	_check(line.sent[-1][26] == 0x01 and line.sent[-1].decode_float(27) == 0.5, "and the other one only spins")
+	for case in [[3, 1.3], [100, Turntables.MAX_CLICK], [-100, Turntables.MIN_CLICK]]:
+		tables.change_click_strength(case[0])
+		OS.delay_msec(Turntables.SEND_EVERY_MS)
+		tables.update()
+		_check(is_equal_approx((line.sent[-1][5] >> 2) / 20.0, case[1]) and line.sent[-1][5] & 3 == BoardMessage.ENABLE_MOTORS, "clicks %.1f as strong as tuned" % case[1])
+		line.sent.remove_at(1)
+	var kept := ConfigFile.new()
+	tables.write_settings(kept)
+	tables.click_strength = 1.0
+	var again := Turntables.new()
+	again.use_settings(kept)
+	_check(is_equal_approx(again.click_strength, Turntables.MIN_CLICK), "the click strength is remembered")
 	tables.feel = [Turntables.Feel.SPIN_UNTIL_HELD, Turntables.Feel.SPIN_UNTIL_HELD]
 	tables.clicks = 0
 	line.sent.remove_at(1)
