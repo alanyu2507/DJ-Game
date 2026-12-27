@@ -134,7 +134,7 @@ Bit 1 of a platter's command flags, "by hand", is for a platter that the player 
 
 ## Clicks
 
-While a platter is by hand or held, the player feels a click after each part of a turn, so the player knows that the bar has moved. Bits 4 to 7 of the platter's command flags say how many clicks a full turn has: 3 for every third of a turn, 8 for every eighth, 0 for none.
+While a platter is by hand or held, the player feels a click after each part of a turn, which shows that the bar has moved. Bits 4 to 7 of the platter's command flags say how many clicks a full turn has: 3 for every third of a turn, 8 for every eighth, 0 for none.
 
 - The first click comes one part after the place where the platter came to rest or the hand took hold, in either direction. Going back needs a full part from the last click. Every new hold starts over.
 - **By hand,** a click works like a ratchet: over the last 0.03 turns before that place, the platter resists more and more, and once past it, it is pushed on over the next 0.03 turns. Everywhere else there is only the drag.
