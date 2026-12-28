@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bm8liemvyxjq2"
+path="res://.godot/imported/reaction.glsl-9252452ce524730662dd95487ab6910c.res"
+
+[deps]
+
+source_file="res://worlds/coral/reaction.glsl"
+dest_files=["res://.godot/imported/reaction.glsl-9252452ce524730662dd95487ab6910c.res"]
+
+[params]
+
