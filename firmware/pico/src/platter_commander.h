@@ -20,6 +20,7 @@ public:
     dj::CommandPayload build(uint32_t nowMs);
 
     bool gameAlive(uint32_t nowMs) const;
+    bool isByHand(int side) const { return command_.platter[side].flags & dj::PLATTER_BY_HAND; }
     uint8_t clicksPerTurn(int side) const { return dj::clicksPerTurn(command_.platter[side].flags); }
 
 private:

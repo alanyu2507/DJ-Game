@@ -135,14 +135,14 @@ Bit 1 of a platter's command flags, "by hand", is for a platter that the player 
 
 ## Clicks
 
-While a platter is by hand or held, the player feels a click after each part of a turn, which shows that the bar has moved. Bits 4 to 7 of the platter's command flags say how many clicks a full turn has: 3 for every third of a turn, 8 for every eighth, 0 for none.
+While a platter is by hand or held, the player feels clicks, which show that the bar has moved. Bits 4 to 7 of the platter's command flags say how many clicks a full turn has: 3 for every third of a turn, 8 for every eighth, 0 for none.
 
-- The first click comes one part after the place where the platter came to rest or the hand took hold, in either direction. Going back needs a full part from the last click. Every new hold starts over.
-- **By hand**, a click works like a ratchet: over the last 0.03 turns before that place, the platter resists more and more, and once past it, it is pushed on over the next 0.03 turns. Everywhere else there is only the drag.
-- **In a spinning platter that is held**, a click is a short tick of about 20 ms, right when that place is reached. It never pulls towards a position, so that it can't disturb the detection.
+- **By hand**, the clicks have fixed places on the platter, the same in both directions: at `positionTurns` = 0.5 and every whole part of a turn from there. With 3 clicks they split the platter into three fixed zones, and 0 is in the middle of one. Up to 0.03 turns from such a border, the platter is pushed away from it, hardest right at the border: it resists before the border, and is pushed on after it. Everywhere else there is only the drag.
+- **In a spinning platter that is held**, the first click comes one part after the place where the hand took hold, in either direction. Going back needs a full part from the last click. Every new hold starts over. A click is a short tick of about 20 ms, right when that place is reached. It never pulls towards a position, so that it can't disturb the detection.
 - **Strength:** bits 2 to 7 of the COMMAND's own flags scale all clicks of both platters, in steps of 5% of the tuned strength: 20 = 100%, 36 = 180%, the most the Pico sends. 0 also means 100%. It can change at any time, and never lifts the torque limit.
-- The number can change at any time. The parts then count from where the platter is.
-- In stick X, the clicks are always at 128 and whole parts of 256 from there. The Pico turns it back to the last click when "held" is set and when it clears.
+- The number can change at any time. In a held platter, the parts then count from where it is.
+- In stick X, the clicks are always at 128 and whole parts of 256 from there.
+- `positionTurns` has to keep its zero while the STM32 and the ODrive have power, whatever the platter does. If the zero is at the same place on the platter after every power-up, so are the zones.
 
 ## Vibration
 
@@ -154,7 +154,10 @@ While a platter is by hand or held, the player feels a click after each part of 
 
 ## Stick X
 
-The Pico sends the angle that a hand has turned the platter: one turn is the stick's whole range, and it wraps around. It adds up changes of `positionTurns` while "held" is set, or while the motor isn't driving the platter at all. The motor's own turning never counts.
+One turn is the stick's whole range, and it wraps around.
+
+- **By hand**, it is where the platter really stands: `positionTurns` * 256, without the whole turns.
+- **Otherwise**, it is the angle that a hand has turned the platter. The Pico adds up changes of `positionTurns` while "held" is set, or while the motor isn't driving the platter at all. The motor's own turning never counts. With clicks, the Pico turns it back to the last one when "held" is set and when it clears.
 
 ## Test packets
 
