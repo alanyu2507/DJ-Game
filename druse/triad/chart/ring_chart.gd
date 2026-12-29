@@ -114,11 +114,24 @@ func spins(deck: int, beat: float) -> bool:
 			and way(deck, beat + HANDOVER + BRAKING * song.bpm / 60.0) == Way.REST
 
 
-## How a circle listens to the hands. Shortly before a stretch its circles wake up.
+## Whether a circle's last bar before the next stretch can't be caught any more.
+func _is_over(deck: int, beat: float) -> bool:
+	var next := stretches[stretch_at(beat) + 1].start
+	var caught := beat - Session.STRIKE_WINDOW * song.bpm / 60.0
+	for note: Note in notes[deck]:
+		if note.beat < next and note.end() >= caught:
+			return false
+	return true
+
+
+## How a circle listens to the hands. Shortly before a stretch its circles wake up,
+## and before one that is only turned they leave their sliders.
 func listens(deck: int, beat: float) -> Way:
 	var now := way(deck, beat)
 	if now == Way.REST:
 		return way(deck, beat + HANDOVER)
+	if now == Way.WHOLE and way(deck, beat + HANDOVER) == Way.SPIN and _is_over(deck, beat):
+		return Way.SPIN # its slider and button are done, so it goes to the middle at once
 	return Way.WHOLE if way(deck, beat + HANDOVER_WHOLE) == Way.WHOLE else now
 
 

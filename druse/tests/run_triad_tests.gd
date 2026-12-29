@@ -271,7 +271,40 @@ func _test_ways() -> void:
 	controls.listen(chart, 8.0, FRAME)
 	_check(controls.rings[1].slot == 2, "and goes to its slider when that counts again")
 	_check(controls.ways[0] == RingChart.Way.REST, "the other one rests")
+	_test_centering()
 	_test_spins()
+
+
+## Circles are in the middle as soon as the last bar before "both" is over, not only at its start.
+func _test_centering() -> void:
+	var played := RingPlayer.new(true)
+	var song := RingChart.load_level("cheap_thrills", 1)
+	var last: float = song.notes[0].filter(func(note: RingChart.Note) -> bool: return note.beat < 44.0)[-1].end()
+	played.reset(null)
+	played.read_board(0, Vector2(0.0, 1.0))
+	played.listen(song, last, FRAME)
+	_check(played.rings[0].slot == 2, "during the last bar the slider still counts")
+	played.listen(song, last + 0.5, FRAME)
+	_check(played.rings[0].slot == 1, "right after it the circle is in the middle, wherever the slider is")
+	for level in RingChart.levels(true):
+		for pace in 3:
+			var chart := RingChart.load_level(level.id, pace)
+			var title := "%s, %s" % [level.id, DialText.PACES[pace]]
+			var latest := INF
+			for i in range(1, chart.stretches.size()):
+				var stretch := chart.stretches[i]
+				if stretch.name != "both":
+					continue
+				for deck in 2:
+					if chart.way(deck, stretch.start - 0.1) != RingChart.Way.WHOLE:
+						continue
+					var own: Array = chart.notes[deck].filter(func(note: RingChart.Note) -> bool: return note.beat < stretch.start)
+					_check(chart.listens(deck, own[-1].end()) != RingChart.Way.SPIN, "%s: the last bar before %d can still be caught" % [title, stretch.start])
+					var beat := stretch.start
+					while chart.listens(deck, beat - 0.05) == RingChart.Way.SPIN:
+						beat -= 0.05
+					latest = minf(latest, stretch.start - beat)
+			_check(latest > 2.0, "%s: circles are in the middle at least 2 beats before both are turned, got %.2f" % [title, latest])
 
 
 ## The board spins only the turntable of a resting circle, and stops it before the circle wakes up.
