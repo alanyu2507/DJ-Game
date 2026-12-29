@@ -62,7 +62,7 @@ void fragment() {
 	vec3 glow = vec3(0.0);
 	// The world is a little darker around the circles, so that they and the bars stand out
 	float aside = (p.x - x) / 0.62;
-	float veil = 1.0 - 0.42 * exp(-aside * aside * aside * aside);
+	float veil = 1.0 - 0.50 * exp(-aside * aside * aside * aside);
 
 	// The three places a circle can be
 	for (int i = 0; i < PLACES; i++) {
@@ -127,21 +127,25 @@ void fragment() {
 			float in_ = fill(d, pixel) * seen;
 			float streaks = 0.91 + 0.09 * sin(r * 46.0 + clock * 4.0) * sin(atan(q.y, q.x) * 9.0 + clock);
 			float edge = smoothstep(0.026, 0.0, -d);
-			veil *= 1.0 - 0.60 * in_;
+			veil *= 1.0 - 0.72 * in_;
 			glow *= 1.0 - 0.60 * in_;
-			glow += c * in_ * ((0.26 + 0.14 * close + 0.42 * held + 0.10 * kick) * streaks + edge * edge * (0.7 + 0.6 * held));
+			glow += c * in_ * mix(0.55, 1.15, max(close, held)) * ((0.26 + 0.14 * close + 0.42 * held + 0.10 * kick) * streaks + edge * edge * (0.7 + 0.6 * held));
 			glow += c * exp(-max(d, 0.0) * 26.0) * (1.0 - in_) * 0.20 * seen;
 			// Its back end
 			float back = fill(max(side, abs(r - note.w) - 0.006), pixel) * seen;
-			glow = mix(glow, mix(c, vec3(1.0), 0.5) * 1.2, back);
+			glow = mix(glow, mix(c, vec3(1.0), 0.5) * mix(0.5, 1.2, max(close, held)), back);
 			veil *= 1.0 - back;
 		}
+
+		// Its way to the circle lies in shade, so nothing behind competes with it
+		float way = fill(max(side, max(land - r, r - note.z)), pixel);
+		veil *= 1.0 - 0.42 * way * seen * alive * look.w;
 
 		// The two lasers it slides along, clearest for the next bar
 		float lane = smoothstep(land - 0.02, land, r) * smoothstep(note.w + 0.01, note.w - 0.01, r);
 		float ray = abs(side);
 		vec3 beam = mix(laser_loose, laser, alive);
-		float strength = seen * look.w * (0.35 + 0.65 * close);
+		float strength = seen * look.w * (0.15 + 0.85 * close * close);
 		float core = fill(ray - 0.0026, pixel) * lane * strength;
 		veil *= 1.0 - core;
 		glow = mix(glow, mix(beam, vec3(1.0), 0.45) * 1.5, core);
@@ -152,12 +156,21 @@ void fragment() {
 		float block = floor((mod(atan(q.y, q.x) - note.y + PI, TAU) - PI) * 11.0);
 		float luck = fract(sin(block * 91.7 + note.y * 13.0) * 4375.5);
 		float gone = (1.0 - alive) * (1.0 - clamp(seen / 0.8, 0.0, 1.0));
-		float d = max(side, abs(r - note.z + (luck - 0.3) * gone * 0.16) - 0.0155 * (1.0 - 0.4 * gone));
+		// It glows more the nearer it is: the one to catch now burns, one that just appeared only smoulders
+		float heat = max(pow(close, 1.6), held);
+		float thick = mix(0.0130, 0.0225, heat);
+		float d = max(side, abs(r - note.z + (luck - 0.3) * gone * 0.16) - thick * (1.0 - 0.4 * gone));
 		vec3 c = mix(mix(vec3(0.20), wound * 0.7, luck), catch_color, alive);
+		// A shadow around it sets it off against whatever is behind
+		float shade = (0.80 * fill(d - 0.014, pixel) + 0.75 * exp(-max(d, 0.0) * 9.0)) * seen * alive;
+		veil *= 1.0 - min(shade, 0.92);
+		glow *= 1.0 - 0.75 * min(shade, 1.0) * (1.0 - fill(ray - 0.004, pixel));
 		float bar = fill(d, pixel) * mix(step(gone, luck * 0.8 + 0.25) * min(seen * 1.6, 1.0), seen, alive);
 		veil *= 1.0 - bar;
-		glow = mix(glow, (c * 1.7 + 0.25 * alive) * (0.55 + 0.45 * max(close, held)), bar);
-		glow += c * exp(-max(d, 0.0) * 30.0) * (1.0 - bar) * seen * alive * (0.24 + 0.45 * close);
+		float middle = smoothstep(-0.2 * thick, -0.9 * thick, d); // white-hot inside at the end
+		vec3 burning = mix(c, vec3(1.0), middle * heat * 0.75) * mix(0.42, 2.6, heat);
+		glow = mix(glow, mix(c * 1.1, burning, alive), bar);
+		glow += c * (exp(-max(d, 0.0) * 30.0) * mix(0.10, 0.85, heat) + exp(-max(d, 0.0) * 9.0) * 0.30 * heat * heat) * (1.0 - bar) * seen * alive;
 		// Its ends run on the lasers
 		vec2 tip = vec2(ray, r - note.z);
 		glow += mix(beam, vec3(1.0), 0.6) * exp(-length(tip) * 60.0) * 1.1 * seen * alive * strength;

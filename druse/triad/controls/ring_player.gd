@@ -26,6 +26,11 @@ const SLIDES := 4.0
 ## How far past the edge of a height the board's slider has to go to change it, in heights. The rest
 ## keeps a shaky reading from going back and forth.
 const SLIDER_MARGIN := 0.12
+## How far a slider has to move before a circle that woke up follows it, in heights.
+const TAKE_UP := 0.25
+## Values of _left_at: the slider places its circle, or it wasn't read since the circle woke up.
+const TAKEN := -1.0
+const UNTOUCHED := -2.0
 ## Seconds after a start or a pause until the board knows where its platters stand.
 const SETTLING := 1.0
 
@@ -67,6 +72,8 @@ var _platters: Array[Platter] = [Platter.new(), Platter.new()]
 var _presses: Array[bool] = [false, false]
 ## Height at which each of the board's sliders stands. The one that moved last places a single circle.
 var _slots: Array[int] = [RingChart.START_SLOT, RingChart.START_SLOT]
+## Where each of the board's sliders stood when its circle woke up, in heights, until it is moved.
+var _left_at: Array[float] = [TAKEN, TAKEN]
 ## The side whose turntable turned last.
 var turning := 0
 var _settling := 0.0
@@ -80,14 +87,15 @@ func _init(is_board := false, is_single := false) -> void:
 func reset(chart: Chart) -> void:
 	super(chart)
 	_slots = [RingChart.START_SLOT, RingChart.START_SLOT]
+	_left_at = [TAKEN, TAKEN]
 	turning = 0
 	let_go()
 
 
-## The board's slider was not listened to, so the circle goes to where it stands now.
+## The board's slider was not listened to and may stand anywhere, so the circle stays in the middle
+## until a hand moves the slider.
 func wake(deck: int) -> void:
-	if board:
-		rings[deck].slot = _slots[deck]
+	_left_at[deck] = UNTOUCHED
 
 
 ## Nothing that the turntable did in the meantime counts when the circle wakes up.
@@ -160,6 +168,12 @@ func read_board(i: int, stick: Vector2) -> void:
 	var height := clampf(stick.y * 0.5 + 0.5, 0.0, 1.0) * RingChart.SLOTS
 	if height < _slots[i] - SLIDER_MARGIN or height > _slots[i] + 1.0 + SLIDER_MARGIN:
 		_slots[i] = clampi(floori(height), 0, RingChart.SLOTS - 1)
+		if _left_at[i] == TAKEN:
+			rings[i].slot = _slots[i]
+	if _left_at[i] == UNTOUCHED:
+		_left_at[i] = height
+	elif _left_at[i] != TAKEN and absf(height - _left_at[i]) > TAKE_UP:
+		_left_at[i] = TAKEN
 		rings[i].slot = _slots[i]
 
 
