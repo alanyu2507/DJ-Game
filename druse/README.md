@@ -248,6 +248,7 @@ Before a change four arcs count down around the circle that comes next, its name
 middle, and the side that rests goes dark. A circle starts in the middle and stays there until its slider moves.
 
 A bar glows more the nearer it is: dim when it appears, brightest when it has to be caught.
+While both circles are turned, the next bar on each side glows fully from the start.
 
 | Control | What it does | Left circle | Right circle | Keys left | Keys right |
 | --- | --- | --- | --- | --- | --- |
