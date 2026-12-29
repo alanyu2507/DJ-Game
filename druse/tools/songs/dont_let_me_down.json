@@ -1,0 +1,28 @@
+{
+ "title": "Don't Let Me Down",
+ "artist": "The Chainsmokers ft. Daya",
+ "name": "Down",
+ "order": 13,
+ "world": "res://worlds/gravity/gravity.tscn",
+ "bpm": 80,
+ "first_beat": 0.292,
+ "bars": 65,
+ "gain_db": -1.5,
+ "sections": [
+  {"bar": 0, "name": "Intro", "hands": [["chords"], ["chords"]], "open": 0.25, "notes": 0.7, "knob": 1},
+  {"bar": 4, "name": "Verse", "hands": [["drums", "chords"], ["air"]], "open": 0.25, "notes": 1, "knob": 0},
+  {"bar": 12, "name": "Pre-chorus", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 1, "knob": 2},
+  {"bar": 16, "name": "Chorus", "hands": [["drums", "chords"], ["air"]], "open": 0.3, "notes": 1.15, "knob": 2},
+  {"bar": 20, "name": "Drop", "hands": [["bass", "drums"], ["chords", "air"]], "open": 0.45, "notes": 1.25, "knob": 2, "drop": true, "chorus": true},
+  {"bar": 24, "name": "Verse", "hands": [["drums", "chords"], ["air"]], "open": 0.25, "notes": 1, "knob": 0},
+  {"bar": 28, "name": "Pre-chorus", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 1, "knob": 2},
+  {"bar": 32, "name": "Chorus", "hands": [["drums", "chords"], ["air"]], "open": 0.3, "notes": 1.15, "knob": 2},
+  {"bar": 36, "name": "Drop", "hands": [["bass", "drums"], ["chords", "air"]], "open": 0.45, "notes": 1.25, "knob": 2, "drop": true, "chorus": true},
+  {"bar": 44, "name": "Brass", "hands": [["bass", "drums"], ["chords", "air"]], "open": 0.45, "notes": 1.25, "knob": 2, "chorus": true},
+  {"bar": 47, "name": "Brass", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.4, "notes": 1.25, "knob": 2, "chorus": true},
+  {"bar": 48, "name": "Bridge", "hands": [["chords"], ["air"]], "open": 0.25, "notes": 0.85, "knob": 0},
+  {"bar": 52, "name": "Chorus", "hands": [["drums", "chords"], ["air"]], "open": 0.3, "notes": 1.15, "knob": 2},
+  {"bar": 56, "name": "Last drop", "hands": [["drums", "bass"], ["air", "chords"]], "open": 0.5, "notes": 1.3, "knob": 2, "drop": true, "chorus": true},
+  {"bar": 64, "name": "End", "hands": [["chords"], ["chords"]], "open": 0.25, "notes": 0.4, "knob": 1}
+ ]
+}

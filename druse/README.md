@@ -197,7 +197,10 @@ level and measure it, see `tests/check_flashes.py`.
   `reaction.gd` and `reaction.glsl` run a live reaction-diffusion pattern on the graphics card for the fan
   behind it, `scan.gdshaderinc` holds the scanner's looks, `scanner_hud.gd` draws marks, windows and meters.
 - `worlds/particles/`: threads, a wireframe and up to a million dots, for the level "Particles". `PROGRAM` in
-  `particle_world.gd` says which form the cloth takes from which beat; `motion.gdshaderinc` holds the forms.
+  `particle_world.gd` says which form the cloth takes from which beat; `forms.gdshaderinc` holds the forms.
+- `worlds/gravity/`: built on the particle world for "Don't Let Me Down". Its script changes the colors, the program
+  and the frames, and a shader in this folder replaces the one of the same name there. Its lights are
+  `LightRig.Dance.TOWERS`: a row of beams from the ground instead of ones that swing freely.
 - `tools/`: builds the rock and coral meshes, textures and dial print. Nothing is drawn by hand or downloaded.
 
 ## Rebuild the art
@@ -230,8 +233,8 @@ License, included beside them. The songs are listed in `play/levels/audio/LICENS
 
 # Triad
 
-A second game in the same project, for the same worlds, light and DJ board: `triad/triad.tscn`. It has three
-songs, Rockabye, Cheap Thrills and I'm a Mess, and either two circles, one for each side, or a single one in the middle.
+A second game in the same project, for the same worlds, light and DJ board: `triad/triad.tscn`. It has four
+songs, Rockabye, Cheap Thrills, I'm a Mess and Don't Let Me Down, and either two circles, one for each side, or a single one in the middle.
 
 Each circle is cut into thirds, and the player's bar covers one of them. The circle stands at the top, in the middle or at
 the bottom. Bars come in from outside, from the side of one third and towards one of the heights. Be there with
