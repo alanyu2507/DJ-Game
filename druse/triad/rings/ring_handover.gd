@@ -9,7 +9,6 @@ const NOTICE := 4.0
 ## Per circle, how much it takes part: 0 at rest, 1 in play.
 var awake := Vector2.ONE
 
-var _rest := Vector2.ZERO
 var _coming := Vector2.ZERO
 var _started := Vector2(9.0, 9.0)
 var _was := -2
@@ -33,7 +32,6 @@ func paint(palette: Palette) -> void:
 
 func clear() -> void:
 	awake = Vector2.ONE
-	_rest = Vector2.ZERO
 	_coming = Vector2.ZERO
 	_started = Vector2(9.0, 9.0)
 	_was = -2
@@ -61,9 +59,8 @@ func follow(level: RingChart, beat: float, clock: float, lit: float, delta: floa
 		var rests := level.way(deck, beat) == RingChart.Way.REST
 		var called := next >= 0 and level.stretches[next].way(deck) != RingChart.Way.REST
 		_coming[deck] = move_toward(_coming[deck], 1.0 if called else 0.0, delta * 5.0)
-		_rest[deck] = move_toward(_rest[deck], (0.45 if called else 1.0) if rests else 0.0, delta * 2.2)
 		awake[deck] = move_toward(awake[deck], (0.75 if called else 0.0) if rests else 1.0, delta * 2.6)
-	for pair in [["rest", _rest], ["coming", _coming], ["count", count], ["spin", 1.0 if spin else 0.0], ["started", _started], ["clock", clock], ["shown", lit]]:
+	for pair in [["coming", _coming], ["count", count], ["spin", 1.0 if spin else 0.0], ["started", _started], ["clock", clock], ["shown", lit]]:
 		material_override.set_shader_parameter(pair[0], pair[1])
 
 

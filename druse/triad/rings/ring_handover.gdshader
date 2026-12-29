@@ -1,10 +1,8 @@
-// Shows whose turn it is, on a sheet behind the circles. A bright curtain
-// hangs at the edge of the half that rests. Before a change four arcs close around each circle that
+// Shows whose turn it is, on a sheet behind the circles. Before a change four arcs close around each circle that
 // comes next, one per beat, and as it starts light runs out from it.
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled;
 
-uniform vec2 rest = vec2(0.0); // how much the left and right half rest, 0 to 1
 uniform float shown = 0.0;
 uniform float clock = 0.0;
 uniform vec2 coming = vec2(0.0); // how clearly the arcs of each circle show
@@ -29,11 +27,6 @@ void fragment() {
 	float pixel = max(length(fwidth(p)) * 0.7, 1e-5);
 	vec3 light = mix(color, spin_color, spin);
 	vec3 glow = vec3(0.0);
-	// The curtain hangs in the middle, and moves with the change
-	float edge = (rest.x - rest.y) * 0.16 + 0.012 * sin(p.y * 5.0 + clock);
-	float apart = abs(rest.x - rest.y);
-	float curtain = abs(p.x - edge);
-	glow += light * (exp(-curtain * 260.0) * 0.55 + exp(-curtain * 26.0) * 0.10) * apart * (0.7 + 0.3 * sin(p.y * 40.0 - clock * 6.0));
 
 	for (int i = 0; i < 2; i++) {
 		vec2 q = p - vec2(i == 0 ? -middle : middle, 0.0);
