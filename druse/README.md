@@ -245,7 +245,7 @@ A level for two circles is made of stretches, each played in one of three ways, 
   lands on the player's bar. These bars have the color of the lasers. Every drop is played like this.
 
 Before a change four arcs count down around the circle that comes next, its name and what to do with it stand in the
-middle, and the side that rests goes dark. A circle starts in the middle and stays there until its slider moves.
+middle, and the circle that rests gets small. A circle starts in the middle and stays there until its slider moves.
 
 A bar glows more the nearer it is: dim when it appears, brightest when it has to be caught.
 While both circles are turned, the next bar on each side glows fully from the start.

@@ -1,10 +1,10 @@
-// Shows whose turn it is, on a sheet behind the circles. The half of the picture that rests is in
-// shade, with a bright curtain at its edge. Before a change four arcs close around each circle that
+// Shows whose turn it is, on a sheet behind the circles. A bright curtain
+// hangs at the edge of the half that rests. Before a change four arcs close around each circle that
 // comes next, one per beat, and as it starts light runs out from it.
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled;
 
-uniform vec2 shade = vec2(0.0); // left and right half, 0 to 1
+uniform vec2 rest = vec2(0.0); // how much the left and right half rest, 0 to 1
 uniform float shown = 0.0;
 uniform float clock = 0.0;
 uniform vec2 coming = vec2(0.0); // how clearly the arcs of each circle show
@@ -29,10 +29,9 @@ void fragment() {
 	float pixel = max(length(fwidth(p)) * 0.7, 1e-5);
 	vec3 light = mix(color, spin_color, spin);
 	vec3 glow = vec3(0.0);
-	// The shade ends in a curtain that hangs in the middle, and moves with the change
-	float edge = (shade.x - shade.y) * 0.16 + 0.012 * sin(p.y * 5.0 + clock);
-	float dark = mix(shade.x, shade.y, smoothstep(-0.05, 0.05, p.x - edge));
-	float apart = abs(shade.x - shade.y);
+	// The curtain hangs in the middle, and moves with the change
+	float edge = (rest.x - rest.y) * 0.16 + 0.012 * sin(p.y * 5.0 + clock);
+	float apart = abs(rest.x - rest.y);
 	float curtain = abs(p.x - edge);
 	glow += light * (exp(-curtain * 260.0) * 0.55 + exp(-curtain * 26.0) * 0.10) * apart * (0.7 + 0.3 * sin(p.y * 40.0 - clock * 6.0));
 
@@ -62,7 +61,5 @@ void fragment() {
 			glow += light * (exp(-abs(front) * 34.0) * 0.45 + exp(front * 5.0) * step(front, 0.0) * 0.07) * left;
 		}
 	}
-	dark *= 0.72;
 	ALBEDO = glow * shown;
-	ALPHA = dark * shown;
 }
