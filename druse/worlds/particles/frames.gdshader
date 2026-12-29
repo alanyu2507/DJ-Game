@@ -13,6 +13,8 @@ uniform float open = 0.0; // 0 tall box, 1 corridor
 uniform float twist = 0.0; // each frame turned a little more than the last
 uniform float brightness = 1.0;
 uniform float frames = 26.0;
+uniform vec2 box = vec2(1.52, 2.05); // half the size of a frame, closed and as a corridor
+uniform vec2 corridor = vec2(2.75, 1.62);
 uniform vec3 white : source_color = vec3(0.86, 0.90, 1.0);
 uniform vec3 violet : source_color = vec3(0.46, 0.36, 1.0);
 
@@ -24,7 +26,7 @@ vec3 corner(vec3 c, out float index) {
 	index = c.z - fract(travel);
 	float gap = mix(0.17, 1.25, open);
 	float depth = index * gap;
-	vec2 size = mix(vec2(1.52, 2.05), vec2(2.75, 1.62), open);
+	vec2 size = mix(box, corridor, open);
 	float kick = exp(-fract(max(beat, 0.0)) * 3.0) * max(energy[1], energy[5]);
 	depth *= 1.0 + 0.10 * kick * (1.0 - open);
 	vec2 p = c.xy * size;

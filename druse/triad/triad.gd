@@ -1,5 +1,5 @@
 extends Node3D
-## Triad: one or two circles, bars that come in from three sides, and three songs. It is a game of its own
+## Triad: one or two circles, bars that come in from three sides, and four songs. It is a game of its own
 ## that shares its worlds, light, sound and the DJ board with Druse (play/play.gd).
 ##
 ## With the DJ board, M switches or restarts its motors, - and = set their resistance, [ and ] their

@@ -7,6 +7,7 @@ uniform sampler2D before : filter_linear, repeat_disable;
 uniform float keep = 0.9;
 uniform float zoom = 0.01;
 uniform float turn = 0.0;
+uniform float rise = 0.0; // how far the trails climb
 uniform float aspect = 1.7778;
 uniform float seconds = 0.0;
 uniform bool copy_only = false;
@@ -20,6 +21,7 @@ void fragment() {
 		float c = cos(turn);
 		float s = sin(turn);
 		p = mat2(vec2(c, s), vec2(-s, c)) * p * (1.0 - zoom);
+		p.y += rise;
 		p += 0.0012 * vec2(sin(p.y * 9.0 + seconds), cos(p.x * 8.0 - seconds * 0.8));
 		vec3 old = texture(before, p / vec2(aspect, 1.0) + 0.5).rgb * keep;
 		// The trail cools as it fades

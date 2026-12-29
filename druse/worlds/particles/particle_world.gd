@@ -38,22 +38,30 @@ const FORM_AT := Vector3(0.0, 0.0, -2.3)
 ## Beats in the level the program was written for; longer songs stretch it.
 const WRITTEN_FOR := 288.0
 
+## Worlds built on this one change these before it is ready: a folder whose shaders replace those
+## here, the program, and the outline of the frames.
+var own_shaders := ""
+var program := PROGRAM
+var in_chorus := IN_CHORUS
+var after_chorus := AFTER_CHORUS
+var corners: Array[Vector2] = [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+
 var _view := SubViewport.new()
 var _eye := Camera3D.new()
 var _dots: Array[MeshInstance3D] = []
 var _threads := MeshInstance3D.new()
 var _trail_views: Array[SubViewport] = []
 var _trails: Array[ShaderMaterial] = []
-var _dot_paint := _paint("dots")
-var _thread_paint := _paint("threads")
-var _frame_paint := _paint("frames")
-var _screen := _paint("screen")
-var _form_paint := _paint("shape")
-var _shell_paint := _paint("shape_echo")
+var _dot_paint: ShaderMaterial
+var _thread_paint: ShaderMaterial
+var _frame_paint: ShaderMaterial
+var _screen: ShaderMaterial
+var _form_paint: ShaderMaterial
+var _shell_paint: ShaderMaterial
 var _forms: Array[MeshInstance3D] = []
 ## The chorus, let in and out softly.
 var _wild := 0.0
-var _calls := PROGRAM
+var _calls := []
 var _called_for: Chart
 var _camera: Camera3D
 
@@ -71,6 +79,12 @@ var _lift := 0.0
 
 
 func _ready() -> void:
+	_dot_paint = _paint("dots")
+	_thread_paint = _paint("threads")
+	_frame_paint = _paint("frames")
+	_screen = _paint("screen")
+	_form_paint = _paint("shape")
+	_shell_paint = _paint("shape_echo")
 	_view.own_world_3d = true
 	_view.use_hdr_2d = true
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -89,7 +103,7 @@ func _ready() -> void:
 	_threads = _add(_thread_mesh(), _thread_paint)
 	_add(_frame_mesh(), _frame_paint)
 	for i in SHELLS[-1] + 1:
-		var form := _add(SphereMesh.new(), _shell_paint if i else _form_paint)
+		var form := _add(null, _shell_paint if i else _form_paint)
 		form.position = FORM_AT
 		form.set_instance_shader_parameter("echo", float(i))
 		_forms.append(form)
@@ -109,7 +123,8 @@ func _ready() -> void:
 
 func _paint(file: String) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = load("res://worlds/particles/%s.gdshader" % file)
+	var own := "%s/%s.gdshader" % [own_shaders, file]
+	material.shader = load(own if own_shaders and ResourceLoader.exists(own) else "res://worlds/particles/%s.gdshader" % file)
 	return material
 
 
@@ -170,11 +185,9 @@ func use_detail() -> void:
 		_dots[i].visible = i < BATCHES[detail]
 	_dot_paint.set_shader_parameter("share", pow(float(BATCHES[-1]) / BATCHES[detail], 0.6))
 	_threads.mesh = _thread_mesh()
-	var ball := SphereMesh.new()
-	ball.radial_segments = FORM_POINTS[detail]
-	ball.rings = FORM_POINTS[detail] / 2
+	var body := _form_mesh(FORM_POINTS[detail])
 	for i in _forms.size():
-		_forms[i].mesh = ball
+		_forms[i].mesh = body
 		_forms[i].visible = i <= SHELLS[detail]
 	_rig.use_detail(detail)
 
@@ -267,13 +280,13 @@ func _learn(chart: Chart) -> void:
 	if chart == _called_for:
 		return
 	_called_for = chart
-	_calls = PROGRAM
+	_calls = program
 	if chart.choruses.is_empty():
 		return
-	_calls = [PROGRAM[0]]
+	_calls = [program[0]]
 	for i in chart.choruses.size():
-		_calls.append([chart.choruses[i].x] + IN_CHORUS[mini(i, IN_CHORUS.size() - 1)])
-		_calls.append([chart.choruses[i].y + EASE * 0.5] + AFTER_CHORUS[mini(i, AFTER_CHORUS.size() - 1)])
+		_calls.append([chart.choruses[i].x] + in_chorus[mini(i, in_chorus.size() - 1)])
+		_calls.append([chart.choruses[i].y + EASE * 0.5] + after_chorus[mini(i, after_chorus.size() - 1)])
 
 
 ## What the program asks for at a beat.
@@ -295,6 +308,14 @@ func _form(index: int) -> Vector4:
 	var form := Vector4.ZERO
 	form[index] = 1.0
 	return form
+
+
+## What the form in the middle is bent from.
+func _form_mesh(points: int) -> Mesh:
+	var ball := SphereMesh.new()
+	ball.radial_segments = points
+	ball.rings = points / 2
+	return ball
 
 
 ## The shader places the dots by their number, so the mesh only has to have enough of them.
@@ -325,7 +346,6 @@ func _frame_mesh() -> ArrayMesh:
 	var ends := PackedVector3Array()
 	var flips := PackedVector2Array()
 	var sides := PackedVector2Array()
-	var corners: Array[Vector2] = [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
 	var segment := func(a: Vector3, b: Vector3, rail: float) -> void:
 		for point in [[a, b, 1, -1], [a, b, 1, 1], [b, a, -1, 1], [a, b, 1, -1], [b, a, -1, 1], [b, a, -1, -1]]:
 			spots.append(point[0])
@@ -333,9 +353,9 @@ func _frame_mesh() -> ArrayMesh:
 			flips.append(Vector2(point[2], 0))
 			sides.append(Vector2(point[3], rail))
 	for i in FRAMES:
-		for k in 4:
+		for k in corners.size():
 			var a := corners[k]
-			var b := corners[(k + 1) % 4]
+			var b := corners[(k + 1) % corners.size()]
 			segment.call(Vector3(a.x, a.y, i), Vector3(b.x, b.y, i), 0.0)
 			if i < FRAMES - 1:
 				segment.call(Vector3(a.x, a.y, i), Vector3(a.x, a.y, i + 1), 1.0)

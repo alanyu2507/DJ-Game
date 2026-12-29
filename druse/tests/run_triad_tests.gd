@@ -9,7 +9,7 @@ var _failures := 0
 
 func _init() -> void:
 	var levels := RingChart.levels(true)
-	_check(levels.size() == 3, "there are three songs")
+	_check(levels.size() == 4, "there are four songs")
 	for level in levels:
 		for i in 6:
 			var pace := i % 3

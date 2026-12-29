@@ -26,6 +26,11 @@ const FALL := 1.6
 ## How each lamp swings: size and speed in turns per bar.
 const SWING: Array[Vector2] = [Vector2(0.30, 0.25), Vector2(0.38, 0.125), Vector2(0.34, 0.125), Vector2(0.45, 0.0625)]
 
+## How the lamps move. SWING: each on its own around where the wheel points. TOWERS: they stand in a row
+## and point up; they lean in a wave, cross in pairs or open like a fan, four bars each, and light runs
+## from one to the next with the beat.
+enum Dance { SWING, TOWERS }
+@export var dance := Dance.SWING
 ## The lamps of the right deck; the left's are mirrored. Usually behind the dial.
 @export var places: Array[Vector3] = [Vector3(0.55, 0.15, -3.4), Vector3(2.5, 1.75, -2.6), Vector3(2.3, -1.75, -2.3), Vector3(1.0, 1.95, -4.4)]
 @export var fan_places: Array[Vector3] = [Vector3(0.25, 0.0, -2.6), Vector3(2.7, 0.9, -4.6)]
@@ -251,6 +256,8 @@ func _move(live: Live, delta: float) -> void:
 		var turn := TAU * bars * SWING[kind].y + (0.0 if pattern == 0 else (PI * deck if pattern == 1 else kind * PI * 0.5))
 		var size := SWING[kind].x * (0.35 + 0.65 * groove) * (1.0 - 0.8 * live.build) * (1.0 + 0.5 * burst)
 		way += Vector3(sin(turn) * side, cos(turn * (2.0 if pattern == 2 else 1.0)) * 0.7, 0.25 * sin(turn * 0.5)) * size
+		if dance == Dance.TOWERS:
+			way = _tower_way(live, i)
 		var outward := Vector3(side, 0.35 * signf(from.y), 0.0)
 		way += outward * (0.55 * thrown[deck] + 0.5 * burst)
 		way = way.lerp((Vector3(0, 0, -0.6) - from).normalized(), 0.85 * live.build * live.build) # drawn together
@@ -268,8 +275,10 @@ func _move(live: Live, delta: float) -> void:
 		else:
 			heard = 0.45 + 0.15 * sin(live.clock * 0.6 + i)
 		var want := on * heard * (0.10 + 0.12 * groove + 0.10 * live.kick * groove)
+		var turn_on := _tower_turn(live, i) if dance == Dance.TOWERS else 1.0
+		want *= turn_on
 		want += 0.65 * flare * thrown[deck]
-		want += 1.5 * burst * (0.75 + 0.25 * heard)
+		want += 1.5 * burst * (0.75 + 0.25 * heard) * lerpf(1.0, turn_on, 0.5)
 		want *= 1.0 - live.dark
 		want *= 1.0 - 0.85 * clampf(_sunk[deck], 0.0, 1.0)
 		var speed := (RISE * 3.0 if live.since_drop < 1.0 else RISE) if want > _powers[i] else FALL
@@ -281,6 +290,31 @@ func _move(live: Live, delta: float) -> void:
 		var struck := strike * minf(1.5 * tone.get_luminance() / maxf(strike.get_luminance(), 0.01), 1.0)
 		tone = tone.lerp(struck, clampf(thrown[deck], 0.0, 0.85) * (1.0 if kind == 0 else 0.3))
 		_colors[i] = _colors[i].lerp(tone, 1.0 - exp(-8.0 * delta))
+
+
+## Where a tower's beam points. The turntable leans its side, the slider opens it.
+func _tower_way(live: Live, i: int) -> Vector3:
+	var deck := i / PER_DECK
+	var kind := i % PER_DECK
+	var side := 1.0 if deck == 1 else -1.0
+	var bars := live.beat / Chart.BEATS_PER_BAR
+	# Every two beats the beams swing over to the other side and rest there
+	var half := live.beat * 0.5
+	var over := lerpf(-1.0, 1.0, smoothstep(0.0, 0.45, fposmod(half, 1.0))) * (1.0 if posmod(floori(half), 2) == 0 else -1.0)
+	var lean := 0.0
+	match posmod(floori(bars / 4.0), 3):
+		0: lean = 0.42 * sin(TAU * bars * 0.5 - kind * 0.8)
+		1: lean = 0.40 * over * (1.0 if kind % 2 == 0 else -1.0)
+		2: lean = (kind - 1.0) * (0.24 + 0.16 * over)
+	lean *= (0.5 + 0.5 * groove) * (1.0 + 0.35 * burst)
+	lean += 0.5 * (_aim[deck] - 0.5) + 0.12 * (_spread[deck] - 0.4) * kind
+	return Vector3(side * lean, 1.0, 0.10 + 0.12 * sin(TAU * bars * 0.25 + kind)).normalized()
+
+
+## Light that runs outwards from the middle over one bar, and back in the next.
+func _tower_turn(live: Live, i: int) -> float:
+	var at := pingpong(live.beat, float(Chart.BEATS_PER_BAR)) * (PER_DECK - 1.0) / Chart.BEATS_PER_BAR
+	return 0.35 + 0.9 * exp(-pow((at - i % PER_DECK) / 0.8, 2.0))
 
 
 func _width(i: int) -> float:
@@ -299,7 +333,7 @@ func _send(live: Live) -> void:
 		at.append(Vector4(spot.x, spot.y, spot.z, _width(i)))
 		way.append(Vector4(_ways[i].x, _ways[i].y, _ways[i].z, 11.0))
 		# The beam that points past the viewer fills much of the picture, so it stays thin.
-		light.append(Vector4(glow.r, glow.g, glow.b, 0.0) * power * (1.7 if i % PER_DECK == 0 else 3.4))
+		light.append(Vector4(glow.r, glow.g, glow.b, 0.0) * power * (1.7 if i % PER_DECK == 0 and dance == Dance.SWING else 3.4))
 		lamp.visible = _powers[i] > 0.004
 		lamp.light_color = _colors[i]
 		lamp.light_energy = _powers[i] * lamp_energy * _boost
