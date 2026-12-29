@@ -54,6 +54,9 @@ var _cloud := 0.0
 ## Per deck, as drawn: thirds turned, height, and the light of what happens.
 var _turned := Vector2.ZERO
 var _height := Vector2.ZERO
+## Per circle, how fully its next bar glows from afar, and which bar that is.
+var _eager := Vector2.ZERO
+var _eager_for: Array[RingChart.Note] = [null, null]
 var _spark := Vector2.ZERO
 var _held := Vector2.ZERO
 var _fits := Vector2.ZERO
@@ -465,12 +468,24 @@ func _draw_notes(deck: int, session: RingSession, delta: float) -> void:
 	places.resize(MAX_NOTES)
 	looks.resize(MAX_NOTES)
 	field.set_shader_parameter("notes", places)
+	_show_both(deck, session, delta)
 	field.set_shader_parameter("looks", looks)
 	_draw_pad(deck, session, delta)
 	for slot in RingChart.SLOTS:
 		_empty[deck][slot] = move_toward(_empty[deck][slot], 0.0 if session.ring(deck).slot == slot or session.level.listens(deck, session.beat) != RingChart.Way.WHOLE else 1.0, delta * 6.0)
 	field.set_shader_parameter("empty", _empty[deck])
 	field.set_shader_parameter("struck", pow(_spark[deck], 4.0))
+
+
+## While both circles are turned, the next bar of each side glows fully, not only the sooner one.
+func _show_both(deck: int, session: RingSession, delta: float) -> void:
+	var note := session.next_note(deck)
+	if note != _eager_for[deck]:
+		_eager_for[deck] = note
+		_eager[deck] = 0.0
+	var both := session.level.listens(deck, session.beat) == RingChart.Way.SPIN
+	_eager[deck] = move_toward(_eager[deck], 1.0 if both else 0.0, delta * 5.0) # not at once, or it would flash
+	_fields[deck].set_shader_parameter("eager", _eager[deck])
 
 
 ## The box where the next bar lands. It never slides: it fades out and comes back elsewhere.

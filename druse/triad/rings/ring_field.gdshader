@@ -22,6 +22,7 @@ uniform vec4 looks[MAX_NOTES];
 uniform int count = 0;
 // Where the next bar lands: height, angle, brightness, how near it is
 uniform vec4 pad = vec4(0.0);
+uniform float eager = 0.0; // the next bar glows fully wherever it is, while both circles are turned
 uniform float locked = 0.0; // the player's bar is there
 uniform float struck = 0.0; // a bar was just caught there
 uniform float wrong = 0.0; // a press or a bar just failed
@@ -157,8 +158,9 @@ void fragment() {
 		float luck = fract(sin(block * 91.7 + note.y * 13.0) * 4375.5);
 		float gone = (1.0 - alive) * (1.0 - clamp(seen / 0.8, 0.0, 1.0));
 		// It glows more the nearer it is: the one to catch now burns, one that just appeared only smoulders
-		float heat = max(pow(close, 1.6), held);
-		float thick = mix(0.0130, 0.0225, heat);
+		float now = eager * free * step(0.9, look.w) * alive;
+		float heat = max(max(pow(close, 1.9), held), now);
+		float thick = mix(0.0115, 0.0240, heat);
 		float d = max(side, abs(r - note.z + (luck - 0.3) * gone * 0.16) - thick * (1.0 - 0.4 * gone));
 		vec3 c = mix(mix(vec3(0.20), wound * 0.7, luck), catch_color, alive);
 		// A shadow around it sets it off against whatever is behind
@@ -168,9 +170,11 @@ void fragment() {
 		float bar = fill(d, pixel) * mix(step(gone, luck * 0.8 + 0.25) * min(seen * 1.6, 1.0), seen, alive);
 		veil *= 1.0 - bar;
 		float middle = smoothstep(-0.2 * thick, -0.9 * thick, d); // white-hot inside at the end
-		vec3 burning = mix(c, vec3(1.0), middle * heat * 0.75) * mix(0.42, 2.6, heat);
+		// Yellow looks far brighter than pink, so all start from the same dim light
+		float dim = min(0.13 / dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.5);
+		vec3 burning = mix(c, vec3(1.0), middle * heat * 0.8) * mix(dim, 2.9, heat);
 		glow = mix(glow, mix(c * 1.1, burning, alive), bar);
-		glow += c * (exp(-max(d, 0.0) * 30.0) * mix(0.10, 0.85, heat) + exp(-max(d, 0.0) * 9.0) * 0.30 * heat * heat) * (1.0 - bar) * seen * alive;
+		glow += c * (exp(-max(d, 0.0) * 30.0) * mix(0.03, 0.95, heat) + exp(-max(d, 0.0) * 9.0) * 0.36 * heat * heat) * (1.0 - bar) * seen * alive;
 		// Its ends run on the lasers
 		vec2 tip = vec2(ray, r - note.z);
 		glow += mix(beam, vec3(1.0), 0.6) * exp(-length(tip) * 60.0) * 1.1 * seen * alive * strength;
