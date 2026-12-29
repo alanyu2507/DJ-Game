@@ -46,6 +46,8 @@ const SWING: Array[Vector2] = [Vector2(0.30, 0.25), Vector2(0.38, 0.125), Vector
 @export var wash := 1.5
 ## How far a drop turns the level's own light up.
 @export var drop_light := 1.0
+## How much brighter still beams, lamps and hits get in a chorus, for songs that say where theirs are.
+@export var chorus_power := 1.5
 @export var flare := 1.0
 @export var haze := 1.0
 ## How much of the beams shows in the air, compared with what they light. Lasers are not affected.
@@ -69,6 +71,10 @@ var thrown := Vector2.ZERO
 
 ## How much of the level's own light is on: hardly any, until a drop.
 var house := HOUSE_MENU
+
+## The drop, or a chorus, which stays nearly as bright; and how much stronger that makes everything.
+var _full := 0.0
+var _boost := 1.0
 
 var _front_at := 100.0
 var _last_beat := 0.0
@@ -166,12 +172,14 @@ func _wave(deck: int, strength_: float) -> void:
 	var tone := white.lerp(tones[deck * 3 + _tone[deck]], 0.62).srgb_to_linear()
 	_waves[free] = Vector4(at.x, at.y, 0.2, 0.0)
 	_wave_age[free] = 0.0
-	_wave_peak[free] = wash * strength_ * (1.0 - 0.97 * _dark) / (1.0 + 0.9 * lit_ + 2.2 * house)
+	_wave_peak[free] = wash * sqrt(_boost) * strength_ * (1.0 - 0.97 * _dark) / (1.0 + 0.9 * lit_ + 2.2 * house)
 	_wave_tint[free] = Vector4(tone.r, tone.g, tone.b, 0.0)
 
 
 func play(live: Live, delta: float) -> void:
 	if not live.paused:
+		_full = maxf(live.blaze, 0.55 * live.chorus)
+		_boost = move_toward(_boost, lerpf(1.0, chorus_power, live.chorus), delta * 3.0)
 		_dim(live, delta)
 		_listen(live, delta)
 		_move(live, delta)
@@ -183,7 +191,7 @@ func _dim(live: Live, delta: float) -> void:
 	_dark = live.dark
 	var want := HOUSE_MENU
 	if live.playing:
-		want = lerpf(HOUSE_LOW + HOUSE_GROOVE * groove, drop_light, live.blaze) * (1.0 - live.dark)
+		want = lerpf(HOUSE_LOW + HOUSE_GROOVE * groove, drop_light, _full) * (1.0 - live.dark)
 	if live.playing and live.since_drop < 0.5 and house < 0.5:
 		_front_at = 0.0
 	if live.playing and absf(live.beat - _last_beat) > 4.0: # started in the middle of a song
@@ -204,8 +212,8 @@ func _listen(live: Live, delta: float) -> void:
 	groove = lerpf(groove, full, 1.0 - exp(-delta * (1.6 if full > groove else 0.5)))
 	var earned := clampf(0.35 + live.run / 64.0, 0.0, 1.0) if live.playing else 0.5
 	show_ = lerpf(show_, earned, 1.0 - exp(-delta * (0.8 if earned > show_ else 2.5)))
-	burst = move_toward(burst, live.blaze, delta * (8.0 if live.blaze > burst else 1.0))
-	var beams := smoothstep(0.35, 0.9, show_) * 0.16 * groove * (1.0 - live.build) + 1.0 * live.blaze
+	burst = move_toward(burst, _full, delta * (8.0 if _full > burst else 1.0))
+	var beams := smoothstep(0.35, 0.9, show_) * 0.16 * groove * (1.0 - live.build) + 1.0 * _full
 	_lasers = move_toward(_lasers, clampf(beams, 0.0, 1.0), delta * (6.0 if live.blaze > 0.5 else 2.5))
 	_sunk *= exp(-1.3 * delta)
 	_hit *= exp(-3.0 * delta)
@@ -287,14 +295,14 @@ func _send(live: Live) -> void:
 	for i in _lamps.size():
 		var lamp := _lamps[i]
 		var spot := lamp.position
-		var glow := _colors[i].srgb_to_linear() * _powers[i]
+		var glow := _colors[i].srgb_to_linear() * _powers[i] * _boost
 		at.append(Vector4(spot.x, spot.y, spot.z, _width(i)))
 		way.append(Vector4(_ways[i].x, _ways[i].y, _ways[i].z, 11.0))
 		# The beam that points past the viewer fills much of the picture, so it stays thin.
 		light.append(Vector4(glow.r, glow.g, glow.b, 0.0) * power * (1.7 if i % PER_DECK == 0 else 3.4))
 		lamp.visible = _powers[i] > 0.004
 		lamp.light_color = _colors[i]
-		lamp.light_energy = _powers[i] * lamp_energy
+		lamp.light_energy = _powers[i] * lamp_energy * _boost
 		# The lamp reaches wider than its beam, as the air around a beam glows too.
 		lamp.spot_angle = clampf(rad_to_deg(atan(_width(i))) * 2.6 + 5.0, 8.0, 40.0)
 		lamp.basis = Basis.looking_at(_ways[i], Vector3.UP if absf(_ways[i].y) < 0.95 else Vector3.RIGHT)
@@ -327,6 +335,7 @@ func _fans(live: Live) -> Array[PackedVector4Array]:
 		var tone := _colors[deck * PER_DECK + 1].lerp(tones[deck * 3 + 2], 0.5).srgb_to_linear()
 		var strength := _lasers * laser_power * (0.5 + 0.65 * clampf(air * 1.5 + live.drop, 0.0, 1.0)) * (0.7 if kind == 1 else 1.0)
 		strength *= (1.0 - clampf(_sunk[deck], 0.0, 1.0)) * (1.0 - live.dark)
+		strength *= 1.0 - 0.45 * live.chorus # thin rays over a picture that is full of light would flicker
 		out[0].append(Vector4(spot.x, spot.y, spot.z, 0.30 + 0.45 * _spread[deck] + 0.30 * burst))
 		out[1].append(Vector4(middle.x, middle.y, middle.z, 11.0 if kind == 0 else 7.0))
 		out[2].append(Vector4(open_way.x, open_way.y, open_way.z, 0.0))

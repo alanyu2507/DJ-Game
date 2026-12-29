@@ -27,6 +27,9 @@ var bold := 0.0
 var windows := PackedVector4Array()
 var window_kinds := PackedVector2Array()
 
+## Without shapes and windows, see World.sides_taken.
+var sparse := false
+
 var _unit := 100.0
 
 
@@ -41,8 +44,11 @@ func _draw() -> void:
 	_unit = size.y / 2.34
 	if bold > 0.01:
 		_draw_bars()
-		_draw_shapes()
+		if not sparse:
+			_draw_shapes()
 	_draw_grid()
+	if sparse:
+		return
 	_draw_windows()
 	for i in 8:
 		_draw_lock(i)

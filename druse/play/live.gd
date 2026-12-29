@@ -53,6 +53,9 @@ var build := 0.0
 var dark := 0.0
 ## 1 from a drop on for a bar, then falling over about three bars.
 var blaze := 0.0
+## 1 all through a chorus, for songs that say where theirs are. It comes with the first beat and
+## leaves over two beats.
+var chorus := 0.0
 ## Beats since the last drop and until the next one; INF when there is none.
 var since_drop := INF
 var to_drop := INF
@@ -159,6 +162,9 @@ func _follow_song() -> void:
 	build = clampf(1.0 - to_drop / BUILD, 0.0, 1.0)
 	dark = smoothstep(FADE, BLACK, to_drop)
 	blaze = exp(-maxf(since_drop - BLAZE, 0.0) / BLAZE_FALL)
+	chorus = 0.0
+	for part in chart.choruses:
+		chorus = maxf(chorus, smoothstep(part.x, part.x + 0.5, beat) * (1.0 - smoothstep(part.y - 2.0, part.y, beat)))
 
 
 func _forget() -> void:
@@ -167,6 +173,7 @@ func _forget() -> void:
 	build = 0.0
 	dark = 0.0
 	blaze = 0.0
+	chorus = 0.0
 	since_drop = INF
 	to_drop = INF
 	strike_flash = Vector2.ZERO

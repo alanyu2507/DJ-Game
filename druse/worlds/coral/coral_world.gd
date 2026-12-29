@@ -154,6 +154,7 @@ func arrange(camera: Camera3D) -> void:
 	_reaction.half_size = half
 	_sheet.set_shader_parameter("half_size", half)
 	_hud.camera = camera
+	_hud.sparse = sides_taken
 
 
 func use_detail() -> void:
@@ -327,7 +328,7 @@ func _react(live: Live, delta: float) -> void:
 
 ## Every two beats each scanner window jumps to a tip of the loudest colony on its side.
 func _track(live: Live) -> void:
-	if live.beat < _tracked + 2.0 or _camera == null:
+	if live.beat < _tracked + 2.0 or _camera == null or sides_taken:
 		return
 	_tracked = floorf(live.beat / 2.0) * 2.0
 	var view := _camera.get_viewport().get_visible_rect().size

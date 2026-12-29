@@ -10,6 +10,8 @@ const NAVY := Color(0.012, 0.016, 0.075)
 const MINT := Color(0.55, 1.0, 0.82)
 
 var camera: Camera3D
+## Without the marks and windows, see World.sides_taken.
+var sparse := false
 
 var _live: Live
 var _colonies: Array = []
@@ -45,9 +47,10 @@ func _draw() -> void:
 	_draw_corners()
 	_draw_ring()
 	_draw_sweep()
-	_draw_marks()
-	for deck in 2:
-		_draw_window(deck)
+	if not sparse:
+		_draw_marks()
+		for deck in 2:
+			_draw_window(deck)
 	_draw_corner_tag()
 	_draw_meters()
 

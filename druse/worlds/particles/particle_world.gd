@@ -1,5 +1,6 @@
 extends World
-## A dark space of light threads, a wireframe box and up to a million dots.
+## A dark space of light threads, a wireframe box and up to a million dots, around a form that
+## takes a new pose on every beat. In a song that says where its choruses are, they are wild.
 ##
 ## Everything see-through is drawn into its own viewport, at exactly the size the scene is
 ## drawn, and shown on an opaque sheet behind the dial. So the dial's glass can blur it, it
@@ -27,6 +28,13 @@ const PROGRAM := [
 	[284, 0, 0.62, 0.0, 0.0],
 ]
 const EASE := 12.0
+## The same for songs with choruses: what each chorus, and what the time after it, looks like.
+const IN_CHORUS := [[3, 0.40, 1.0, 0.05], [2, 0.36, 1.0, 0.0], [3, 0.46, 1.0, 0.10]]
+const AFTER_CHORUS := [[1, 0.16, 0.7, 0.0], [0, 0.26, 0.2, 0.0], [0, 0.5, 0.0, 0.0]]
+## Shells around the form at each detail setting, and how fine it is.
+const SHELLS: Array[int] = [1, 1, 2]
+const FORM_POINTS: Array[int] = [120, 180, 260]
+const FORM_AT := Vector3(0.0, 0.0, -2.3)
 ## Beats in the level the program was written for; longer songs stretch it.
 const WRITTEN_FOR := 288.0
 
@@ -40,6 +48,13 @@ var _dot_paint := _paint("dots")
 var _thread_paint := _paint("threads")
 var _frame_paint := _paint("frames")
 var _screen := _paint("screen")
+var _form_paint := _paint("shape")
+var _shell_paint := _paint("shape_echo")
+var _forms: Array[MeshInstance3D] = []
+## The chorus, let in and out softly.
+var _wild := 0.0
+var _calls := PROGRAM
+var _called_for: Chart
 var _camera: Camera3D
 
 @onready var _rig: LightRig = $LightRig
@@ -73,6 +88,11 @@ func _ready() -> void:
 		_dots.append(dots)
 	_threads = _add(_thread_mesh(), _thread_paint)
 	_add(_frame_mesh(), _frame_paint)
+	for i in SHELLS[-1] + 1:
+		var form := _add(SphereMesh.new(), _shell_paint if i else _form_paint)
+		form.position = FORM_AT
+		form.set_instance_shader_parameter("echo", float(i))
+		_forms.append(form)
 	_frame_paint.set_shader_parameter("frames", float(FRAMES))
 	_build_trails()
 	var sheet := MeshInstance3D.new()
@@ -150,6 +170,12 @@ func use_detail() -> void:
 		_dots[i].visible = i < BATCHES[detail]
 	_dot_paint.set_shader_parameter("share", pow(float(BATCHES[-1]) / BATCHES[detail], 0.6))
 	_threads.mesh = _thread_mesh()
+	var ball := SphereMesh.new()
+	ball.radial_segments = FORM_POINTS[detail]
+	ball.rings = FORM_POINTS[detail] / 2
+	for i in _forms.size():
+		_forms[i].mesh = ball
+		_forms[i].visible = i <= SHELLS[detail]
 	_rig.use_detail(detail)
 
 
@@ -180,10 +206,13 @@ func pose(live: Live, delta: float) -> void:
 	_dot_paint.set_shader_parameter("focus", _eye.position.z + 2.5)
 	var step := clampf(live.beat - _last_beat, 0.0, 1.0)
 	_last_beat = live.beat
-	var now := _program(live.beat * WRITTEN_FOR / live.chart.length if live.playing else -90.0)
-	var push := 1.0 + 1.5 * live.drop + 0.6 * live.build
+	_learn(live.chart)
+	var stretch := 1.0 if live.chart.choruses else WRITTEN_FOR / live.chart.length
+	var now := _program(live.beat * stretch if live.playing else -90.0)
+	_wild = move_toward(_wild, live.chorus, delta * (3.0 if live.chorus > _wild else 0.8))
+	var push := 1.0 + 1.5 * live.drop + 0.6 * live.build + 0.6 * _wild
 	_flow += step * push
-	_travel += step * lerpf(0.0, 0.5 + 1.5 * live.drop, now.open)
+	_travel += step * lerpf(0.0, 0.5 + 1.5 * live.drop + 1.5 * _wild, now.open)
 	_since_strike += Vector2.ONE * step
 	_strike_power *= exp(-0.9 * step)
 	_tear *= exp(-5.0 * delta)
@@ -205,28 +234,53 @@ func pose(live: Live, delta: float) -> void:
 		for pair in [["forms", now.forms], ["flow", _flow], ["loosen", clampf(loose, 0.0, 1.0)], ["burst", burst],
 				["swirl", live.build], ["tear", _tear], ["waves", _since_strike], ["wave_power", _strike_power], ["drop", _lift]]:
 			paint.set_shader_parameter(pair[0], pair[1])
+	_pose_form(live)
 	live.feed(_frame_paint)
 	_frame_paint.set_shader_parameter("travel", _travel)
 	_frame_paint.set_shader_parameter("open", now.open)
 	_frame_paint.set_shader_parameter("twist", now.twist + 0.02 * live.build * now.open)
 	var frames := delta * 60.0
-	_trails[0].set_shader_parameter("keep", pow(0.90 + 0.05 * _lift, frames))
+	_trails[0].set_shader_parameter("keep", pow(lerpf(0.90 + 0.05 * _lift, 0.96, _wild), frames))
 	_trails[0].set_shader_parameter("zoom", (0.004 + 0.010 * live.drop + 0.006 * now.open) * frames)
 	_trails[0].set_shader_parameter("turn", (0.0010 * sin(live.clock * 0.2) + 0.004 * live.build) * frames)
 	_trails[0].set_shader_parameter("seconds", live.clock)
 	live.feed(_screen)
-	_screen.set_shader_parameter("trail_amount", 0.34 + 0.12 * _lift)
+	_screen.set_shader_parameter("trail_amount", 0.34 + 0.12 * _lift + 0.06 * _wild)
+	_screen.set_shader_parameter("melt", 0.95 * minf(_wild * 5.0, 1.0))
+	_screen.set_shader_parameter("exposure", 1.0 - 0.38 * _wild)
 	_screen.set_shader_parameter("split", 0.010 * _lift * exp(-live.since_drop * 0.25))
 	_screen.set_shader_parameter("gray", 0.42 - 0.27 * live.build + 0.15 * _lift)
 	_screen.set_shader_parameter("slip", live.miss_flash)
 	_screen.set_shader_parameter("meters", 1.0 if live.playing else 0.0)
 
 
+func _pose_form(live: Live) -> void:
+	for paint: ShaderMaterial in [_form_paint, _shell_paint]:
+		for pair in [["beat", live.beat + 16.0], ["clock", live.clock], ["kick", live.kick], ["wild", _wild], ["build", live.build * live.build],
+				["bass", maxf(live.energy[0], live.energy[4])], ["voice", maxf(live.energy[3], live.energy[7])],
+				["shine", (3.2 - 1.5 * _wild) * (1.0 - 0.80 * live.dark)]]:
+			paint.set_shader_parameter(pair[0], pair[1])
+
+
+## Writes the program for a song that says where its choruses are.
+func _learn(chart: Chart) -> void:
+	if chart == _called_for:
+		return
+	_called_for = chart
+	_calls = PROGRAM
+	if chart.choruses.is_empty():
+		return
+	_calls = [PROGRAM[0]]
+	for i in chart.choruses.size():
+		_calls.append([chart.choruses[i].x] + IN_CHORUS[mini(i, IN_CHORUS.size() - 1)])
+		_calls.append([chart.choruses[i].y + EASE * 0.5] + AFTER_CHORUS[mini(i, AFTER_CHORUS.size() - 1)])
+
+
 ## What the program asks for at a beat.
 func _program(beat: float) -> Dictionary:
-	var out := {forms = _form(PROGRAM[0][1]), loose = PROGRAM[0][2], open = PROGRAM[0][3], twist = PROGRAM[0][4]}
-	for i in range(1, PROGRAM.size()):
-		var row: Array = PROGRAM[i]
+	var out := {forms = _form(_calls[0][1]), loose = _calls[0][2], open = _calls[0][3], twist = _calls[0][4]}
+	for i in range(1, _calls.size()):
+		var row: Array = _calls[i]
 		var part := smoothstep(row[0] - EASE, row[0], beat)
 		if part <= 0.0:
 			break

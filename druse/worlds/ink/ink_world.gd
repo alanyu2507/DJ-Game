@@ -295,6 +295,7 @@ func _pose_wing(live: Live, deck: int, delta: float) -> void:
 func _draw_marks(live: Live) -> void:
 	_marks.live = live
 	_marks.presence = _presence
+	_marks.sparse = sides_taken
 	_marks.density = clampf(0.2 + 0.55 * _groove + 0.35 * live.build, 0.0, 1.0)
 	var past := clampf(1.3 - live.since_drop / 90.0, 0.0, 1.0) if live.playing else 0.0
 	_marks.bold = past * smoothstep(0.35, 0.8, _groove)

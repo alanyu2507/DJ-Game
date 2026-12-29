@@ -8,6 +8,7 @@ render_mode unshaded, shadows_disabled, fog_disabled, cull_disabled;
 uniform sampler2D scene : filter_linear, repeat_disable;
 uniform sampler2D trails : filter_linear, repeat_disable;
 uniform float trail_amount = 0.5;
+uniform float melt = 0.0; // the sharp picture dissolves into its own trails
 uniform float energy[8];
 uniform float clock = 0.0;
 uniform float split = 0.0; // red and blue pulled apart, away from the dial
@@ -41,6 +42,7 @@ void fragment() {
 		sharp = texture(scene, uv).rgb;
 	}
 	soft = texture(trails, uv).rgb;
+	sharp = mix(sharp, soft * 0.7, melt);
 
 	// Light falls in from the upper right and dies towards the lower left.
 	float beam = dot(p, normalize(vec2(0.75, 0.55)));

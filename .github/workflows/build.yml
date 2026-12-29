@@ -41,6 +41,8 @@ jobs:
         run: '"$RUNNER_TEMP/godot" --headless --path druse --import'
       - name: Test
         run: '"$RUNNER_TEMP/godot" --headless --path druse -s tests/run_tests.gd'
+      - name: Test Triad
+        run: '"$RUNNER_TEMP/godot" --headless --path druse -s tests/run_triad_tests.gd'
 
   # The line to the DJ board is a Windows library, so only Windows can load it.
   druse-windows:
@@ -59,6 +61,8 @@ jobs:
         run: godot/Godot_v4.8-stable_win64_console.exe --headless --path druse --import
       - name: Test
         run: godot/Godot_v4.8-stable_win64_console.exe --headless --path druse -s tests/run_tests.gd
+      - name: Test Triad
+        run: godot/Godot_v4.8-stable_win64_console.exe --headless --path druse -s tests/run_triad_tests.gd
 
   windows:
     runs-on: ubuntu-latest

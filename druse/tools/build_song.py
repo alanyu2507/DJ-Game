@@ -413,6 +413,7 @@ def main():
                  track=f"res://play/levels/songs/{name}.ogg", stem_names=["Bass", "Drums", "Chords", "Voice"],
                  holds=sheet.get("holds", []),
                  drops=[s["bar"] * 4 for s in sections if s.get("drop")],
+                 choruses=choruses(sections, sheet["bars"]),
                  decks=[dict(info, start=dict(wheel=CENTER[sections[0]["hands"][deck][0]], slider=START_WIDTH, knob=1)) for deck in (0, 1)],
                  paces=paces)
     text = json.dumps(chart, indent=1)
@@ -427,6 +428,18 @@ def main():
     for part, (strength, off) in song.offsets.items():
         real = off[strength > 0.6]
         print(f"{part}: {len(real)} strong hits, median {np.median(real) * 1000:+.0f} ms from the grid, 90% within {np.percentile(np.abs(real), 90) * 1000:.0f} ms")
+
+
+def choruses(sections, bars):
+    """[from, to] in beats, for each run of sections that say "chorus"."""
+    found = []
+    for section, after in zip(sections, sections[1:] + [dict(bar=bars)]):
+        if section.get("chorus"):
+            if found and found[-1][1] == section["bar"] * 4:
+                found[-1][1] = after["bar"] * 4
+            else:
+                found.append([section["bar"] * 4, after["bar"] * 4])
+    return found
 
 
 def compact(text):
